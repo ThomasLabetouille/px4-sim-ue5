@@ -124,6 +124,7 @@ public:
 
     // Fault injection hooks (phase 7).
     void setGnssEnabled(bool on) { gnss_enabled_ = on; }
+    bool gnssEnabled() const { return gnss_enabled_; }
     void setWindSteady(const Vec3& w) { cfg_.wind.steady_ned = w; }
 
 private:

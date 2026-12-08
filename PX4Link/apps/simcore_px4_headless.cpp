@@ -176,6 +176,29 @@ int main(int argc, char** argv) {
     uint64_t sim_offset_us = 0;  // time spent frozen does not count for pacing
     uint64_t last_ig_us = 0, last_log_us = 0;
 
+    auto sendIg = [&](bool frozen_now) {
+            ekf2.poll();
+            const auto& s = sim.truth();
+            ig::StatePacket p;
+            p.vehicle_type = fixed_wing ? 1 : 0;
+            p.time_us = sim.timeUs();
+            for (int k = 0; k < 3; ++k) {
+                p.pos_ned[k] = s.pos_ned[static_cast<size_t>(k)];
+                p.vel_ned[k] = s.vel_ned[static_cast<size_t>(k)];
+                p.omega_b[k] = s.omega_b[static_cast<size_t>(k)];
+                p.ekf2_pos_ned[k] = ekf2.pos[static_cast<size_t>(k)];
+            }
+            p.q_nb[0] = s.q_nb.w; p.q_nb[1] = s.q_nb.x; p.q_nb[2] = s.q_nb.y; p.q_nb[3] = s.q_nb.z;
+            p.ekf2_q[0] = ekf2.q.w; p.ekf2_q[1] = ekf2.q.x; p.ekf2_q[2] = ekf2.q.y; p.ekf2_q[3] = ekf2.q.z;
+            p.home_lat_deg = opt.home_lat; p.home_lon_deg = opt.home_lon; p.home_alt_m = opt.home_alt;
+            p.airspeed = (s.vel_ned - sim.environment().wind_ned).norm();
+            const auto act = sim.vehicle().actuatorStates();
+            for (size_t k = 0; k < act.size() && k < 8; ++k) p.actuators[k] = static_cast<float>(act[k]);
+            p.flags = (bridge.armed() ? ig::kArmed : 0u) | ig::kPx4Connected | (ekf2.valid ? ig::kEkf2Valid : 0u) |
+                      (frozen_now ? ig::kFrozen : 0u) | (sim.gnssEnabled() ? ig::kGnssEnabled : 0u);
+            ig.send(&p, sizeof(p));
+    };
+
     while (!g_stop && bridge.connected()) {
         // Instructor commands (IG -> host)
         uint8_t cbuf[256];
@@ -194,7 +217,8 @@ int main(int argc, char** argv) {
             std::cout << "[host] instructor command " << c.command << " at t=" << sec(sim.timeUs()) << " s" << std::endl;
         }
         if (frozen) {
-            // PX4 is in lockstep: it waits too. Keep the IG alive.
+            // PX4 is in lockstep: it waits too. Keep the IG alive and tell it we are frozen.
+            sendIg(true);
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
@@ -219,25 +243,7 @@ int main(int argc, char** argv) {
 
         if (t - last_ig_us >= 16000) {  // ~60 Hz
             last_ig_us = t;
-            ekf2.poll();
-            const auto& s = sim.truth();
-            ig::StatePacket p;
-            p.vehicle_type = fixed_wing ? 1 : 0;
-            p.time_us = t;
-            for (int k = 0; k < 3; ++k) {
-                p.pos_ned[k] = s.pos_ned[static_cast<size_t>(k)];
-                p.vel_ned[k] = s.vel_ned[static_cast<size_t>(k)];
-                p.omega_b[k] = s.omega_b[static_cast<size_t>(k)];
-                p.ekf2_pos_ned[k] = ekf2.pos[static_cast<size_t>(k)];
-            }
-            p.q_nb[0] = s.q_nb.w; p.q_nb[1] = s.q_nb.x; p.q_nb[2] = s.q_nb.y; p.q_nb[3] = s.q_nb.z;
-            p.ekf2_q[0] = ekf2.q.w; p.ekf2_q[1] = ekf2.q.x; p.ekf2_q[2] = ekf2.q.y; p.ekf2_q[3] = ekf2.q.z;
-            p.home_lat_deg = opt.home_lat; p.home_lon_deg = opt.home_lon; p.home_alt_m = opt.home_alt;
-            p.airspeed = (s.vel_ned - sim.environment().wind_ned).norm();
-            const auto act = sim.vehicle().actuatorStates();
-            for (size_t k = 0; k < act.size() && k < 8; ++k) p.actuators[k] = static_cast<float>(act[k]);
-            p.flags = (bridge.armed() ? ig::kArmed : 0u) | ig::kPx4Connected | (ekf2.valid ? ig::kEkf2Valid : 0u);
-            ig.send(&p, sizeof(p));
+            sendIg(false);
         }
 
         if (log.is_open() && t - last_log_us >= 20000) {  // 50 Hz

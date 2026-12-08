@@ -1,0 +1,29 @@
+# Closed-loop flights with PX4 SITL (SIM-PX4-00x). Manual for now: it builds PX4 v1.17.0 from source,
+# which takes a while. Not yet run on GitHub: validated locally with Tools/run_flight_test.sh.
+name: closed-loop
+
+on:
+  workflow_dispatch:
+
+jobs:
+  flight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: PX4 v1.17.0
+        run: |
+          git clone --depth 1 --branch v1.17.0 --recursive https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+          bash ~/PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
+          cd ~/PX4-Autopilot && make px4_sitl_default
+      - name: Python tools
+        run: pip install --break-system-packages pymavlink
+      - name: Quad flight
+        run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 2
+      - name: Plane flight
+        run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flight-logs
+          path: logs/

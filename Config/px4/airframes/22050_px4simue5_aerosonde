@@ -58,3 +58,7 @@ param set-default MIS_TAKEOFF_ALT 40
 param set-default NAV_ACC_RAD 20
 param set-default NAV_DLL_ACT 2
 param set-default NPFG_PERIOD 15
+
+# SIM-PX4-006 asks for take-off, 4 waypoints and a return above home (loiter), not an automatic
+# landing: PX4's fixed-wing default would reject such a mission ("Landing waypoint/pattern required").
+param set-default MIS_TKO_LAND_REQ 0

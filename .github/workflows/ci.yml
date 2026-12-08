@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  simcore:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure (warnings are errors)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPX4SIM_WERROR=ON
+      - name: Build SimCore, PX4Link and the headless host
+        run: cmake --build build
+      - name: Unit tests (SIM-CORE, SIM-FW, SIM-SENS)
+        run: ./build/SimCore/simcore_tests
+      - name: Mutation check (every mutant must be killed)
+        run: python3 Tools/mutation_check.py

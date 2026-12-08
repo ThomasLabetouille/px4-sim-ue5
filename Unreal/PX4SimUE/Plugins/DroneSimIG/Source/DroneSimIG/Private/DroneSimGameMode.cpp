@@ -5,7 +5,9 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "DroneSimHUD.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "DroneSimPlayerController.h"
 #include "DroneSimVehiclePawn.h"
 #include "Engine/StaticMesh.h"
@@ -48,9 +50,24 @@ AActor* ADroneSimGameMode::SpawnShape(const TCHAR* Mesh, const FVector& Loc, con
 void ADroneSimGameMode::BuildScene()
 {
 	UWorld* W = GetWorld();
-	// Ground: 4 km square with the engine grid material (1 m cells), which makes speed readable.
-	SpawnShape(TEXT("/Engine/BasicShapes/Plane.Plane"), FVector(0, 0, 0), FVector(4000, 4000, 1),
-	           TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial"));
+	// Ground: 4 km square, plain colour, with a 50 m grid drawn as lines (the engine grid material
+	// aliases badly at this scale). The grid keeps speed and drift readable from the chase camera.
+	if (AActor* Ground = SpawnShape(TEXT("/Engine/BasicShapes/Plane.Plane"), FVector(0, 0, 0), FVector(4000, 4000, 1)))
+	{
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Ground);
+			MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.16f, 0.2f, 0.13f));
+			Ground->FindComponentByClass<UStaticMeshComponent>()->SetMaterial(0, MID);
+		}
+	}
+	for (int32 i = -40; i <= 40; ++i)
+	{
+		const float D = i * 5000.f, H = 200000.f;
+		const FColor C = (i == 0) ? FColor(120, 120, 120) : FColor(70, 80, 60);
+		DrawDebugLine(W, FVector(D, -H, 3.f), FVector(D, H, 3.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
+		DrawDebugLine(W, FVector(-H, D, 3.f), FVector(H, D, 3.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
+	}
 	// Home pad and the corners of the reference missions (quad: 20 m square, plane: 400 m square).
 	SpawnShape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(0, 0, 1), FVector(2, 2, 0.02));
 	for (const FVector2D& C : {FVector2D(20, 0), FVector2D(20, 20), FVector2D(0, 20)})

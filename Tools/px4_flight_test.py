@@ -32,8 +32,13 @@ class Flight:
         self.home = None
         self.mission_seq = -1
         self.prearm_ok = False
+        self.last_hb = 0.0
 
     def pump(self, timeout=0.1):
+        # Behave like a ground station: PX4 requires a GCS heartbeat when NAV_DLL_ACT is set.
+        if time.time() - self.last_hb > 1.0:
+            self.m.mav.heartbeat_send(mavutil.mavlink.MAV_TYPE_GCS, mavutil.mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+            self.last_hb = time.time()
         msg = self.m.recv_match(blocking=True, timeout=timeout)
         while msg is not None:
             t = msg.get_type()
@@ -134,6 +139,8 @@ def main():
     ap.add_argument("--url", default="udpin:0.0.0.0:14550")
     ap.add_argument("--out", default="logs/flight_events.json")
     ap.add_argument("--hover", type=float, default=60.0)
+    ap.add_argument("--pre-arm-wait", type=float, default=None,
+                    help="seconds of sim time on the ground before arming (plane default 60, see FA-SIM-002)")
     ap.add_argument("--timeout-scale", type=float, default=1.0, help="multiply wall-clock timeouts (slow speed factors)")
     a = ap.parse_args()
     f = Flight(a.url, a.timeout_scale)
@@ -150,6 +157,9 @@ def main():
         # Arm only once PX4 reports its pre-arm checks as passed: warnings caused by arming too early
         # would say nothing about the simulator.
         f.wait(lambda: f.prearm_ok, 120, "pre-arm checks passed")
+        wait = a.pre_arm_wait if a.pre_arm_wait is not None else (60.0 if a.vehicle == "plane" else 0.0)
+        if wait > 0:
+            f.sleep_sim(wait)  # FA-SIM-002: PX4's TECS altitude reference needs ~50 s to converge
         f.mark("prearm_ok")
         warnings_before_arm = list(f.warnings)
         if not f.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1):
