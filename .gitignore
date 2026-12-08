@@ -1,0 +1,16 @@
+build/
+build-*/
+out/
+*.user
+.vs/
+.vscode/
+__pycache__/
+*.pyc
+.venv/
+logs/
+Unreal/**/Binaries/
+Unreal/**/Intermediate/
+Unreal/**/Saved/
+Unreal/**/DerivedDataCache/
+Unreal/**/.vs/
+Unreal/**/*.sln

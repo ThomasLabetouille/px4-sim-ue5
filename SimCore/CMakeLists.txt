@@ -1,0 +1,13 @@
+file(GLOB SIMCORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+add_library(simcore STATIC ${SIMCORE_SOURCES})
+target_include_directories(simcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(simcore PUBLIC thirdparty_headers PRIVATE px4sim_options)
+set_target_properties(simcore PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if(PX4SIM_BUILD_TESTS)
+  file(GLOB SIMCORE_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp)
+  add_executable(simcore_tests ${SIMCORE_TESTS})
+  target_link_libraries(simcore_tests PRIVATE simcore px4sim_options)
+  target_compile_definitions(simcore_tests PRIVATE PX4SIM_CONFIG_DIR="${PROJECT_SOURCE_DIR}/Config")
+  add_test(NAME simcore_tests COMMAND simcore_tests)
+endif()

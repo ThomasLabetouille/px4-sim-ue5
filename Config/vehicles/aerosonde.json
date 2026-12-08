@@ -1,0 +1,30 @@
+{
+  "type": "fixed_wing",
+  "name": "aerosonde",
+  "source": "Beard & McLain, Small Unmanned Aircraft (2012), ch. 4; coefficients from github.com/byu-magicc/mavsim_public, mavsim_python/parameters/aerosonde_parameters.py",
+  "mass": 11.0,
+  "inertia": { "Jx": 0.8244, "Jy": 1.135, "Jz": 1.759, "Jxz": 0.1204 },
+  "aero": {
+    "S_wing": 0.55, "b": 2.8956, "c": 0.18994, "e": 0.9,
+    "C_L_0": 0.23, "C_L_alpha": 5.61, "C_L_q": 7.95, "C_L_delta_e": 0.13,
+    "C_D_p": 0.043, "C_D_q": 0.0, "C_D_delta_e": 0.0135,
+    "C_m_0": 0.0135, "C_m_alpha": -2.74, "C_m_q": -38.21, "C_m_delta_e": -0.99,
+    "M": 50.0, "alpha0": 0.47,
+    "C_Y_0": 0.0, "C_Y_beta": -0.98, "C_Y_p": 0.0, "C_Y_r": 0.0, "C_Y_delta_a": 0.075, "C_Y_delta_r": 0.19,
+    "C_ell_0": 0.0, "C_ell_beta": -0.13, "C_ell_p": -0.51, "C_ell_r": 0.25, "C_ell_delta_a": 0.17, "C_ell_delta_r": 0.0024,
+    "C_n_0": 0.0, "C_n_beta": 0.073, "C_n_p": 0.069, "C_n_r": -0.095, "C_n_delta_a": -0.011, "C_n_delta_r": -0.069
+  },
+  "propulsion": {
+    "D_prop": 0.508, "KV": 0.0658572, "KQ": 0.0658572, "R_motor": 0.042, "i0": 1.5, "V_max": 44.4,
+    "C_Q2": -0.01664, "C_Q1": 0.004970, "C_Q0": 0.005230,
+    "C_T2": -0.1079, "C_T1": -0.06044, "C_T0": 0.09357
+  },
+  "outputs": { "throttle": 0, "aileron_left": 1, "aileron_right": 2, "elevator": 3, "rudder": 4, "max_deflection": 0.35, "servo_tau": 0.04 },
+  "contacts": [
+    { "pos": [ 0.60,  0.00, 0.30], "stiffness": 20000.0, "damping": 400.0, "mu_long": 0.04, "mu_lat": 0.9 },
+    { "pos": [-0.15,  0.45, 0.30], "stiffness": 20000.0, "damping": 400.0, "mu_long": 0.04, "mu_lat": 0.9 },
+    { "pos": [-0.15, -0.45, 0.30], "stiffness": 20000.0, "damping": 400.0, "mu_long": 0.04, "mu_lat": 0.9 },
+    { "pos": [ 0.00,  1.40, 0.00], "stiffness": 20000.0, "damping": 400.0, "mu_long": 0.8, "mu_lat": 0.8 },
+    { "pos": [ 0.00, -1.40, 0.00], "stiffness": 20000.0, "damping": 400.0, "mu_long": 0.8, "mu_lat": 0.8 }
+  ]
+}
