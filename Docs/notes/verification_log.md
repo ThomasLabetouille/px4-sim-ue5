@@ -23,3 +23,19 @@ Le test de lacet exigeait un roulis nul. Or l'Iris a des bras de 0,22 m à l'ava
 ## 2026-12-08 — Spirale instable (FA-SIM-001)
 
 Voir `Docs/anomalies/FA-SIM-001.md`. Propriété du jeu de coefficients de référence, pas un défaut de code.
+
+## 2026-12-08 — Erreur GNSS de Gauss-Markov démarrée à zéro
+
+Le processus de Gauss-Markov du GNSS partait de zéro à chaque initialisation : pendant les premières minutes, l'erreur était plus faible que σ, précisément quand PX4 fixe son origine et son point de départ. Elle part maintenant de sa loi stationnaire (SIM-SENS-006, vérifié sur 2000 graines).
+
+## 2026-12-08 — Colonne `gnss` du journal toujours à 1
+
+`truth.csv` écrivait `1` en dur dans la colonne `gnss` au lieu de l'état réel du récepteur : une coupure GNSS commandée par le poste instructeur n'y apparaissait pas. Corrigé en même temps que l'ajout des colonnes `gnss_err_*`.
+
+## 2026-12-08 — Méthode de l'analyse de navigation contrôlée sur un vol idéal
+
+Avant les vols réalistes, `analyze_navigation.py` a été lancé sur un vol `--ideal` : erreur de navigation de 5 mm RMS, décalage d'horloge PX4/host de 2 ms. Ces deux valeurs valident la conversion du repère local de l'EKF2 vers le repère vrai et la convention de temps.
+
+## 2026-12-08 — Latence GNSS non déclarée à PX4 (FA-SIM-004)
+
+Voir `Docs/anomalies/FA-SIM-004.md`. Trouvée sur le premier vol réaliste de l'avion ; les vols `--ideal` précédents avaient le même défaut, masqué par leurs tolérances.

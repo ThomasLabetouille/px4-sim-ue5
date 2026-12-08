@@ -1,0 +1,15 @@
+#!/bin/sh
+#
+# @name PX4 Sim UE5 - Iris (SimCore multirotor)
+#
+# @type Quadrotor Wide
+#
+# PX4's own none_iris airframe, plus the sensor timing of our simulator.
+
+. ${R}etc/init.d-posix/airframes/10016_none_iris
+
+# GNSS latency of the SimCore model (SensorConfig::gnss.latency, 120 ms). PX4's px4-rc.mavlinksim sets
+# a default of 10 ms, tuned for simulators that deliver GNSS without delay; left as is, EKF2 fuses every
+# fix 110 ms too late and its position lags the vehicle by ~0.11 s (FA-SIM-004). "param set", not
+# "set-default": px4-rc.mavlinksim runs after the airframe and would override a default.
+param set EKF2_GPS_DELAY 120

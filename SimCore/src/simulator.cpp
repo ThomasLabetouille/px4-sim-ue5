@@ -37,6 +37,15 @@ void Simulator::reset(uint64_t seed) {
     rng_gnss_ = Rng::stream(seed, 5);
     rng_wind_ = Rng::stream(seed, 6);
     accel_bias_ = gyro_bias_ = gnss_gm_ = gust_ = Vec3{};
+    // The GNSS Gauss-Markov error starts from its stationary distribution (SIM-SENS-006): a receiver
+    // that has been on for a while does not start with zero error. Starting at zero would understate
+    // the error during the first minutes, exactly when PX4 sets its origin and home.
+    if (cfg_.sensors.correlated_errors) {
+        const auto& g = cfg_.sensors.gnss;
+        const Vec3 n = gaussVec(rng_gnss_);
+        const double kc = cfg_.sensors.noise_scale;
+        gnss_gm_ = {g.gm_sigma_h * kc * n.x, g.gm_sigma_h * kc * n.y, g.gm_sigma_v * kc * n.z};
+    }
     baro_drift_ = 0.0;
     gnss_queue_.clear();
     gnss_enabled_ = true;

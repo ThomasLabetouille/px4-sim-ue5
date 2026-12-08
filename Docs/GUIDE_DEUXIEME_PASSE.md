@@ -51,7 +51,8 @@ Pièges déjà rencontrés :
 Pièges déjà rencontrés :
 - des capteurs parfaitement sans bruit sont refusés par PX4 (« MAG #0 failed: STALE! ») ;
 - un horodatage à 0 veut dire « jamais » dans PX4 : décaler l'horloge envoyée ;
-- avec les capteurs réalistes, le stationnaire dérive de ±1 m à cause de l'erreur corrélée du GNSS : pour valider le pont, utiliser `--ideal`.
+- avec les capteurs réalistes, le stationnaire dérive de ±1 m à cause de l'erreur corrélée du GNSS : pour valider le pont, utiliser `--ideal` ;
+- PX4 en SITL attend une latence GNSS de 10 ms (`px4-rc.mavlinksim`) : la déclarer dans l'airframe (`param set EKF2_GPS_DELAY 120`), sinon l'estimation retarde de 110 ms (FA-SIM-004). Le défaut ne se voit pas sur la position finale, seulement en comparant l'estimation à la vérité en mouvement.
 
 ## Étape 7 — L'avion avec PX4 (commits `3e19092` et suivants)
 
@@ -66,6 +67,21 @@ Plugin `DroneSimIG` : un `UTickableWorldSubsystem` lit l'état en UDP ; le pawn 
 
 Vérification sans intervention : `-IgShotAfter=SECONDS -IgShotPath=FILE.png -IgQuitAfter=SECONDS` prend une capture automatique.
 
+## Étape 9 — Capteurs réalistes en vol fermé
+
+À écrire, dans cet ordre :
+1. le journal de l'erreur GNSS injectée (`Simulator::gnssCorrelatedError`, colonnes `gnss_err_*` de `truth.csv`) et un fichier `truth_meta.json` (origine vraie, mode des capteurs, latence GNSS) ;
+2. l'analyse qui sépare suivi, navigation et erreur injectée (`Tools/analyze_navigation.py`) ; la tester d'abord sur un vol `--ideal`, où l'erreur de navigation doit tomber à quelques millimètres ;
+3. les exigences et leurs budgets d'erreur (SRS rév. B), **avant** de lancer les graines de vérification ;
+4. `Tools/monte_carlo.sh` sur des graines qui n'ont pas servi à la mise au point.
+
+À savoir expliquer : pourquoi le repère local de l'EKF2 doit être ramené dans le repère vrai par son origine (`ref_lat`, `ref_lon`), elle-même mesurée par le GNSS ; pourquoi un filtre de Kalman qui modélise un bruit corrélé comme blanc devient trop confiant ; pourquoi l'erreur GNSS de Gauss-Markov doit démarrer dans sa loi stationnaire (SIM-SENS-006).
+
+Pièges déjà rencontrés :
+- `EKF2_GPS_DELAY` (FA-SIM-004) ;
+- un horodatage ULog n'est comparable au journal du host qu'après avoir retiré le décalage de 1 s du lockstep : le vérifier à chaque vol (`vehicle_local_position_groundtruth` contre `truth.csv`) plutôt que de le supposer ;
+- les valeurs numpy (`bool_`) ne passent pas dans `json.dump` : convertir.
+
 ## Suite
 
-Les phases suivantes du plan (capteurs réalistes en vol fermé, EKF en direct, rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.
+Les phases suivantes du plan (EKF en direct, rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.

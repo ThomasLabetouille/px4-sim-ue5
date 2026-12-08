@@ -166,8 +166,22 @@ int main(int argc, char** argv) {
     std::ofstream log;
     if (!opt.log.empty()) {
         log.open(opt.log);
-        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss\n";
+        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss,gnss_err_n,gnss_err_e,gnss_err_d\n";
         log.precision(9);
+        // Run metadata next to the log, for the analysis scripts: they must know the true home and the
+        // sensor mode to tell estimation errors from control errors.
+        std::string meta_path = opt.log;
+        const auto dot = meta_path.rfind(".csv");
+        meta_path = (dot == std::string::npos ? meta_path : meta_path.substr(0, dot)) + "_meta.json";
+        std::ofstream meta(meta_path);
+        meta.precision(12);
+        meta << "{\"vehicle\": \"" << sim.vehicle().name() << "\", \"seed\": " << opt.seed
+             << ", \"noise_scale\": " << cfg.sensors.noise_scale
+             << ", \"correlated_errors\": " << (cfg.sensors.correlated_errors ? "true" : "false")
+             << ", \"home_lat_deg\": " << opt.home_lat << ", \"home_lon_deg\": " << opt.home_lon
+             << ", \"home_alt_m\": " << opt.home_alt << ", \"speed\": " << opt.speed
+             << ", \"gnss_latency_ms\": " << cfg.sensors.gnss.latency * 1e3
+             << ", \"px4_time_offset_us\": " << px4link::Px4Bridge::kTimeOffsetUs << "}\n";
     }
 
     auto events = opt.events;
@@ -255,7 +269,10 @@ int main(int argc, char** argv) {
                 << s.vel_ned.y << ',' << s.vel_ned.z << ',' << e.x << ',' << e.y << ',' << e.z << ',' << s.omega_b.x << ','
                 << s.omega_b.y << ',' << s.omega_b.z << ',' << (bridge.armed() ? 1 : 0);
             for (int k = 0; k < 8; ++k) log << ',' << u[static_cast<size_t>(k)];
-            log << ',' << ekf2.pos.x << ',' << ekf2.pos.y << ',' << ekf2.pos.z << ',' << (ekf2.valid ? 1 : 0) << ",1\n";
+            log << ',' << ekf2.pos.x << ',' << ekf2.pos.y << ',' << ekf2.pos.z << ',' << (ekf2.valid ? 1 : 0) << ','
+                << (sim.gnssEnabled() ? 1 : 0);
+            const Vec3& ge = sim.gnssCorrelatedError();
+            log << ',' << ge.x << ',' << ge.y << ',' << ge.z << '\n';
         }
 
         if (opt.duration > 0.0 && sec(t) >= opt.duration) break;

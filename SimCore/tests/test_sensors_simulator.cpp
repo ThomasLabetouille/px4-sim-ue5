@@ -151,3 +151,29 @@ TEST_CASE("fixed wing started in the air at trim keeps flying level without auto
     CHECK(relClose(-s.pos_ned.z, 100.0, 0.01));
     CHECK(relClose(std::atan2(s.vel_ned.y, s.vel_ned.x), deg2rad(45.0), 0.02));
 }
+
+TEST_CASE("SIM-SENS-006 the GNSS Gauss-Markov error starts from its stationary distribution") {
+    Simulator sim(quadConfig(1.0));
+    const auto& g = SensorConfig{}.gnss;
+    const int N = 2000;
+    double sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, szz = 0;
+    for (int s = 1; s <= N; ++s) {
+        sim.reset(static_cast<uint64_t>(s));
+        const Vec3 e = sim.gnssCorrelatedError();
+        sx += e.x; sy += e.y; sz += e.z;
+        sxx += e.x * e.x; syy += e.y * e.y; szz += e.z * e.z;
+    }
+    const double n = N;
+    // Standard error of a sample standard deviation is sigma / sqrt(2N) = 1.6 % here: +-6 % is ~4 sigma.
+    CHECK(relClose(std::sqrt(sxx / n - (sx / n) * (sx / n)), g.gm_sigma_h, 0.06));
+    CHECK(relClose(std::sqrt(syy / n - (sy / n) * (sy / n)), g.gm_sigma_h, 0.06));
+    CHECK(relClose(std::sqrt(szz / n - (sz / n) * (sz / n)), g.gm_sigma_v, 0.06));
+    // Mean: standard error sigma / sqrt(N); 4 standard errors.
+    CHECK(std::abs(sx / n) < 4.0 * g.gm_sigma_h / std::sqrt(n));
+    CHECK(std::abs(sz / n) < 4.0 * g.gm_sigma_v / std::sqrt(n));
+
+    SimulatorConfig ideal = quadConfig(0.1);
+    ideal.sensors.correlated_errors = false;
+    Simulator si(ideal);
+    CHECK(si.gnssCorrelatedError().norm() == 0.0);
+}

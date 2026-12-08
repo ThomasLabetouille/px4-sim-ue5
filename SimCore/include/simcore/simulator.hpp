@@ -125,6 +125,9 @@ public:
     // Fault injection hooks (phase 7).
     void setGnssEnabled(bool on) { gnss_enabled_ = on; }
     bool gnssEnabled() const { return gnss_enabled_; }
+    // Current GNSS Gauss-Markov position error, NED [m]. Logged so that navigation errors can be
+    // traced back to the error that was injected (Tools/analyze_navigation.py).
+    const Vec3& gnssCorrelatedError() const { return gnss_gm_; }
     void setWindSteady(const Vec3& w) { cfg_.wind.steady_ned = w; }
 
 private:

@@ -10,9 +10,23 @@ La physique, les capteurs et le pont MAVLink sont à moi : aucune ligne d'AirSim
 
 ## Ce qui tourne aujourd'hui
 
-- **Quadrirotor** (paramètres de l'Iris de PX4) : PX4 décolle, tient un stationnaire à 5 m pendant 60 s (2,5 cm d'écart horizontal, 10 cm vertical), suit une mission de 4 waypoints et se pose à 6 cm de son point de départ.
-- **Avion** (Aerosonde, modèle de Beard & McLain, coefficients de l'université BYU) : décollage seul sur piste, montée à 60 m, carré de 400 m, loiter au-dessus du départ. Les 4 waypoints sont passés à 3,4 m près au pire.
-- Les deux vols tiennent à deux fois le temps réel. Sur les 33 428 échanges du vol du quad à x2, un seul a dépassé le délai d'attente du lockstep (1 s) ; le vol a continué normalement.
+- **Quadrirotor** (paramètres de l'Iris de PX4) : PX4 décolle, tient un stationnaire à 5 m pendant 60 s, suit une mission de 4 waypoints et se pose. Avec des capteurs quasi parfaits (`--ideal`) : 1,6 cm d'écart horizontal en stationnaire, posé à 3 cm du départ.
+- **Avion** (Aerosonde, modèle de Beard & McLain, coefficients de l'université BYU) : décollage seul sur piste, montée à 60 m, carré de 400 m, cercle d'attente au-dessus du départ. Les 4 waypoints sont passés à 3,5 m près au pire.
+- **Capteurs réalistes** (bruit, biais qui dérivent, erreur GNSS corrélée) : 5 vols du quad et 2 de l'avion sur des graines différentes, toutes les exigences tenues. Le quad se pose entre 0,4 et 1,1 m de son départ.
+- Tous ces vols tournent à deux fois le temps réel.
+- **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
+- **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
+
+## Navigation contre commande
+
+Avec des capteurs réalistes, un drone ne va pas là où on lui dit d'aller : il va là où son estimateur croit qu'il doit être. `Tools/analyze_navigation.py` sépare les deux en lisant le ULog de PX4 : l'erreur de suivi (estimation − consigne) mesure la commande, l'erreur de navigation (estimation − vérité) mesure l'estimateur, et le simulateur écrit l'erreur GNSS qu'il a injectée pour qu'on puisse remonter à la cause.
+
+![Stationnaire avec capteurs réalistes, graine 2](Docs/img/nav_hover_realistic_seed2.png)
+
+En stationnaire, PX4 garde son estimation à moins de 15 cm de la consigne, mais le quad s'en écarte de 0,6 à 1,5 m : l'EKF2 suit l'erreur GNSS injectée avec 1,4 à 2 s de retard, sans pouvoir la distinguer d'un vrai déplacement. Il annonce pourtant un écart type de 0,2 m, quand son erreur réelle va jusqu'à 1 m : modéliser le bruit GNSS comme blanc alors qu'il est corrélé le rend trop confiant. Détails et chiffres dans [`Docs/notes/navigation_realistic_sensors.md`](Docs/notes/navigation_realistic_sensors.md).
+
+La même analyse a trouvé un défaut que les premiers vols laissaient passer ([FA-SIM-004](Docs/anomalies/FA-SIM-004.md)) : PX4 en SITL attend une latence GNSS de 10 ms, mon modèle de récepteur en applique 120. L'estimation de l'avion avait 115 ms de retard, soit 3 m à 25 m/s. Les airframes déclarent maintenant la bonne latence, et SIM-PX4-012 vérifie à chaque vol que ce contrat tient.
+
 - **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
 - **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
 
@@ -25,7 +39,10 @@ bash Tools/build_linux.sh                                    # SimCore, pont PX4
 ~/px4sim-build/SimCore/simcore_tests                         # tests unitaires (< 1 s)
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 1       # vol complet du quad, rapport dans logs/
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2      # vol de l'avion à x2
+bash Tools/monte_carlo.sh quad 2 2 3 4 5 6                   # capteurs réalistes, 5 graines, résumé dans logs/montecarlo-*
 ```
+
+L'analyse de navigation demande `numpy`, `pyulog` et, pour les figures, `matplotlib`.
 
 Pour voir le vol, ouvrir `Unreal/PX4SimUE/PX4SimUE.uproject` avec UE 5.8 (le projet compile ses modules C++ au premier lancement) et lancer le jeu pendant que le simulateur tourne. Le simulateur envoie l'état en UDP sur le port 5600 ; avec WSL2 en mode réseau `mirrored`, localhost suffit.
 
@@ -33,7 +50,7 @@ Le simulateur seul, sans script de test :
 
 ```bash
 ~/px4sim-build/PX4Link/simcore_px4_headless --vehicle Config/vehicles/aerosonde.json --speed 1 --log run.csv
-Tools/run_px4_sitl.sh 22050          # dans un autre terminal : PX4 avec l'airframe de l'Aerosonde
+Tools/run_px4_sitl.sh 22050          # dans un autre terminal : PX4 avec l'airframe de l'Aerosonde (22001 pour le quad)
 ```
 
 QGroundControl se connecte normalement sur UDP 14550.
@@ -45,8 +62,9 @@ SimCore/        bibliothèque C++20 sans dépendance : maths, repères, corps ri
                 atmosphère, capteurs, vent, trim et analyse modale. Tests dans SimCore/tests.
 PX4Link/        pont MAVLink en lockstep (TCP 4560), protocole host/IG, exécutable simcore_px4_headless
 Unreal/         projet UE 5.8 et plugin DroneSimIG (affichage, HUD, poste instructeur)
-Config/         véhicules en JSON (chaque valeur avec sa source) et airframe PX4 de l'Aerosonde
-Tools/          compilation, lancement de PX4, vol scripté, analyse du vol, test de mutation
+Config/         véhicules en JSON (chaque valeur avec sa source) et airframes PX4 du quad et de l'Aerosonde
+Tools/          compilation, lancement de PX4, vol scripté, analyse du vol et de la navigation,
+                Monte Carlo, test de mutation
 Docs/           exigences (SRS), décisions d'architecture (adr/), fiches d'anomalie, journal de vérification
 ```
 
@@ -58,15 +76,18 @@ Les exigences sont dans [`Docs/SRS.md`](Docs/SRS.md), avec leurs tolérances fix
 
 `Tools/mutation_check.py` introduit 8 bugs volontaires dans SimCore (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
 
-Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md). Trois fiches d'anomalie restent ouvertes :
+Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md) et dans les fiches d'anomalie :
 
-- [FA-SIM-001](Docs/anomalies/FA-SIM-001.md) : le jeu de coefficients de l'Aerosonde donne une spirale instable de constante de temps 11 s. C'est une propriété des données, le critère Clβ·Cnr − Cnβ·Clr est négatif.
-- [FA-SIM-002](Docs/anomalies/FA-SIM-002.md) : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4 ; le test attend 60 s au sol en contournement.
-- [FA-SIM-003](Docs/anomalies/FA-SIM-003.md) : sur l'avion, un avertissement transitoire de PX4 au démarrage (« Airspeed selector module down ») a fait échouer SIM-PX4-003 sur deux des trois derniers vols. La formulation de l'exigence est à revoir.
+- [FA-SIM-001](Docs/anomalies/FA-SIM-001.md), ouverte : le jeu de coefficients de l'Aerosonde donne une spirale instable de constante de temps 11 s. C'est une propriété des données, le critère Clβ·Cnr − Cnβ·Clr est négatif.
+- [FA-SIM-002](Docs/anomalies/FA-SIM-002.md), ouverte : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4 ; le test attend 60 s au sol en contournement.
+- [FA-SIM-003](Docs/anomalies/FA-SIM-003.md), close : un avertissement de PX4 au démarrage, qu'il levait lui-même ensuite, faisait échouer SIM-PX4-003 un vol sur deux. L'exigence porte maintenant sur l'état au moment de l'armement (révision B de la SRS).
+- [FA-SIM-004](Docs/anomalies/FA-SIM-004.md), close : latence GNSS non déclarée à l'EKF2, voir plus haut.
+
+Les vols avec capteurs réalistes séparent les graines de mise au point (1) et de vérification (2 à 6) : les seuils ont été fixés avant de voir les graines qui les vérifient.
 
 ## Pas encore fait
 
-- Capteurs réalistes en vol fermé : avec le bruit et les erreurs corrélées du GNSS, le quad dérive de ±1 m en stationnaire. PX4 suit l'erreur du GNSS, comme un vrai drone ([ADR-0005](Docs/adr/0005-ideal-sensors.md)), et les exigences de cette phase restent à écrire.
+- Avion : 0,6 m RMS d'erreur de navigation que l'erreur GNSS injectée n'explique pas, présente aussi en capteurs `--ideal`. Pas encore analysée.
 - Mon EKF (projet [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation)) branché en direct à côté de l'EKF2.
 - Rejeu des vols réels et comparaison sim/réel (QTG-01 à 04).
 - Scénarios de pannes en fichier, sortie DIS, géoréférencement Cesium.
@@ -77,6 +98,7 @@ Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_l
 - R. Beard, T. McLain, *Small Unmanned Aircraft: Theory and Practice*, Princeton University Press, 2012, chapitres 3 à 5.
 - Coefficients de l'Aerosonde : [byu-magicc/mavsim_public](https://github.com/byu-magicc/mavsim_public), `aerosonde_parameters.py`.
 - Paramètres de l'Iris : PX4-Autopilot v1.17.0, `iris.sdf.jinja` et airframe `10016_none_iris`.
+- Réglages de l'EKF2 relus dans le code de PX4 v1.17.0 : `src/modules/ekf2/module.yaml`, `EKF/ekf_helper.cpp`, `ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlinksim`.
 - [PX4, Simulation](https://docs.px4.io/main/en/simulation/) et le code de `SimulatorMavlink.cpp` (v1.17.0) pour le protocole et le lockstep.
 
 Licence MIT. En-têtes tiers dans `ThirdParty/` (MAVLink, doctest, nlohmann/json), chacun avec sa licence.

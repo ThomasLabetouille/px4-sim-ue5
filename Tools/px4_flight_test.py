@@ -157,6 +157,7 @@ def main():
         # Arm only once PX4 reports its pre-arm checks as passed: warnings caused by arming too early
         # would say nothing about the simulator.
         f.wait(lambda: f.prearm_ok, 120, "pre-arm checks passed")
+        f.mark("prearm_passed")  # SIM-PX4-003 rev B: warnings after this instant count, earlier ones are boot transients
         wait = a.pre_arm_wait if a.pre_arm_wait is not None else (60.0 if a.vehicle == "plane" else 0.0)
         if wait > 0:
             f.sleep_sim(wait)  # FA-SIM-002: PX4's TECS altitude reference needs ~50 s to converge

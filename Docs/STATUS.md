@@ -1,6 +1,6 @@
 # État de vérification — 8 décembre 2026
 
-Exigences de [`SRS.md`](SRS.md) rév. A. Tests unitaires : `simcore_tests`, 27 cas. Vols : `Tools/run_flight_test.sh`, PX4 v1.17.0, capteurs `--ideal`.
+Exigences de [`SRS.md`](SRS.md) rév. B. Tests unitaires : `simcore_tests`, 28 cas. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
 | Exigence | Verdict | Mesuré | Preuve |
 | --- | --- | --- | --- |
@@ -24,14 +24,24 @@ Exigences de [`SRS.md`](SRS.md) rév. A. Tests unitaires : `simcore_tests`, 27 c
 | SIM-SENS-003 | PASS | N gyro à 1 %, N accéléro à 1,4 % | idem |
 | SIM-SENS-004 | PASS | latence exactement 120 ms | idem |
 | SIM-SENS-005 | PASS | altitude baro à 1e-6 m | idem |
+| SIM-SENS-006 | PASS | écarts types initiaux à ±6 % sur 2000 graines | idem |
 | SIM-PX4-001 | PASS | PX4 se connecte, 0 à 1 dépassement de délai sur 33 000 échanges | `logs/*/host.log` |
 | SIM-PX4-002 | A | contrat lockstep écrit d'après `SimulatorMavlink.cpp` | `px4_bridge.hpp` |
-| SIM-PX4-003 | PASS quad, intermittent avion | quad : 0 ; avion : 0 ou 1 avertissement transitoire au démarrage | [FA-SIM-003](anomalies/FA-SIM-003.md) |
-| SIM-PX4-004 | PASS | 0,025 m horizontal, 0,101 m vertical | `report.md` (quad, x2) |
-| SIM-PX4-005 | PASS | 4 waypoints à 0,22 m, atterrissage à 0,059 m | `report.md` (quad, x2) |
-| SIM-PX4-006 | PASS | waypoints à 3,4 m, loiter centré à 6,2 m | `report.md` (avion, x2), contournement FA-SIM-002 |
-| SIM-PX4-007 | PASS | quad et avion à x2 | `report.md` |
+| SIM-PX4-003 | PASS | 0 avertissement après les contrôles pré-vol, sur les 9 vols ; transitoires de démarrage listés | `report.md`, [FA-SIM-003](anomalies/FA-SIM-003.md) |
+| SIM-PX4-004 | PASS | 0,016 m horizontal, 0,097 m vertical | quad `--ideal` |
+| SIM-PX4-005 | PASS | 4 waypoints à 0,23 m, atterrissage à 0,031 m | quad `--ideal` |
+| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,8 m | avion `--ideal`, contournement FA-SIM-002 |
+| SIM-PX4-007 | PASS | les 9 vols à ×2 | `report.md` |
+| SIM-PX4-008 | PASS | atterrissage à 0,42–1,12 m, waypoints à 1,13 m au pire | quad réaliste, graines 2–6 |
+| SIM-PX4-009 | PASS | suivi ≤ 0,148 m (H), ≤ 0,216 m (V) ; résidu de navigation 0,139–0,174 m RMS | idem, [note](notes/navigation_realistic_sensors.md) |
+| SIM-PX4-010 | PASS | waypoints à 3,4 et 3,7 m, cercle centré à 6,5 et 7,1 m | avion réaliste, graines 2–3 |
+| SIM-PX4-011 | PASS | 5 graines sur 5 | [montecarlo_quad_realistic.md](notes/montecarlo_quad_realistic.md) |
+| SIM-PX4-012 | PASS | `EKF2_GPS_DELAY` = 120 ms ; retard en mouvement −10 à +5 ms sur les 9 vols | `report.md`, [FA-SIM-004](anomalies/FA-SIM-004.md) |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 
 `Tools/mutation_check.py` : 8 mutants sur 8 détectés.
+
+Observations sans exigence (détails dans [`notes/navigation_realistic_sensors.md`](notes/navigation_realistic_sensors.md)) :
+- l'EKF2 annonce un écart type horizontal (`eph`) de 0,215 m alors que son erreur réelle vaut 0,38 à 1,03 m RMS : avec une erreur GNSS corrélée, son modèle de bruit blanc le rend trop confiant ;
+- avion : 0,58 m RMS d'erreur de navigation non expliquée par l'erreur GNSS injectée, y compris en capteurs `--ideal`. Cause non analysée.

@@ -62,3 +62,6 @@ param set-default NPFG_PERIOD 15
 # SIM-PX4-006 asks for take-off, 4 waypoints and a return above home (loiter), not an automatic
 # landing: PX4's fixed-wing default would reject such a mission ("Landing waypoint/pattern required").
 param set-default MIS_TKO_LAND_REQ 0
+
+# GNSS latency of the SimCore model (120 ms), see 22001_px4simue5_iris and FA-SIM-004.
+param set EKF2_GPS_DELAY 120

@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision A, 8 décembre 2026. Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision B, 8 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -40,6 +40,7 @@ Remarque : QTG-05 est une **vérification** (le modèle est cohérent avec la th
 | SIM-SENS-003 | Sur 10 min immobile, la densité de bruit blanc retrouvée par la variance d'Allan (τ ≤ 60 s) est à ±10 % de la valeur saisie. | T | `test_sensors.cpp` |
 | SIM-SENS-004 | La latence GNSS mesurée est égale à la valeur saisie à 1 ms près. | T | `test_sensors.cpp` |
 | SIM-SENS-005 | Le baromètre restitue l'altitude par la loi ISA inverse à 1e-6 m près, sans bruit. | T | `test_sensors.cpp` |
+| SIM-SENS-006 | *(rév. B)* L'erreur GNSS de Gauss-Markov démarre dans sa loi stationnaire : sur 2000 graines, écart type initial à ±6 % de σ par axe, moyenne à moins de 4 erreurs types de zéro. | T | `test_sensors_simulator.cpp` |
 
 ## 4. Pont PX4 (PX4Link)
 
@@ -47,11 +48,24 @@ Remarque : QTG-05 est une **vérification** (le modèle est cohérent avec la th
 | --- | --- | --- | --- |
 | SIM-PX4-001 | Le simulateur écoute en TCP sur le port 4560 ; PX4 v1.17.0 s'y connecte. | T | `Tools/px4_flight_test.py` |
 | SIM-PX4-002 | Lockstep : un pas de 4 ms n'est simulé qu'après réception des commandes du pas précédent ; l'horloge de PX4 suit `time_usec` de HIL_SENSOR. | A | `Docs/notes/lockstep.md` |
-| SIM-PX4-003 | PX4 arme sans avertissement de pré-vol. | T | `Tools/px4_flight_test.py` |
-| SIM-PX4-004 | Quadrirotor : stationnaire à 5 m, écart à la consigne < 0,3 m pendant 60 s. | T | `Tools/px4_flight_test.py` |
-| SIM-PX4-005 | Quadrirotor : mission à 4 waypoints, atterrissage à moins de 1 m du point de départ. | T | `Tools/px4_flight_test.py` |
+| SIM-PX4-003 | *(rév. B, [FA-SIM-003](anomalies/FA-SIM-003.md))* L'armement est accepté ; au moment de la demande, PX4 a déclaré ses contrôles pré-vol réussis et n'a émis aucun avertissement depuis. Les avertissements antérieurs, levés par PX4 lui-même, sont listés dans le rapport. | T | `Tools/analyze_flight.py` |
+| SIM-PX4-004 | Capteurs `--ideal`. Quadrirotor : stationnaire à 5 m, écart à la consigne < 0,3 m pendant 60 s. | T | `Tools/px4_flight_test.py` |
+| SIM-PX4-005 | Capteurs `--ideal`. Quadrirotor : mission à 4 waypoints, atterrissage à moins de 1 m du point de départ. | T | `Tools/px4_flight_test.py` |
 | SIM-PX4-006 | Avion : décollage, 4 waypoints, retour au-dessus du point de départ. | T | `Tools/px4_flight_test.py` |
 | SIM-PX4-007 | Vol à ×2 plus vite que le temps réel sans divergence. | T | `Tools/px4_flight_test.py` |
+| SIM-PX4-008 | *(rév. B)* Capteurs réalistes. Quadrirotor : mission à 4 waypoints, chaque waypoint approché à moins de 3 m, atterrissage à moins de 2,5 m du point de départ (position vraie). | T | `Tools/analyze_flight.py` |
+| SIM-PX4-009 | *(rév. B)* Capteurs réalistes. Quadrirotor en stationnaire 60 s : erreur de suivi (estimation EKF2 − consigne) < 0,3 m en horizontal et en vertical ; l'erreur de navigation horizontale (estimation EKF2 − vérité) diffère de l'erreur GNSS injectée de moins de 0,2 m RMS. | T | `Tools/analyze_navigation.py` |
+| SIM-PX4-010 | *(rév. B)* Capteurs réalistes. Avion : mêmes critères que SIM-PX4-006 (waypoints approchés à moins de 30 m, cercle d'attente centré à moins de 60 m du départ, jamais sous 15 m/s). | T | `Tools/analyze_flight.py` |
+| SIM-PX4-011 | *(rév. B)* SIM-PX4-003, 008, 009 et 012 tiennent sur les 5 graines de vérification 2 à 6, à ×2. La graine 1 a servi à mettre au point l'analyse et n'en fait pas partie. | T | `Tools/monte_carlo.sh` |
+| SIM-PX4-012 | *(rév. B, [FA-SIM-004](anomalies/FA-SIM-004.md))* PX4 attend la latence GNSS que le simulateur applique : `EKF2_GPS_DELAY` (lu dans le ULog) égal à la latence du modèle à 1 ms près, et en mouvement (> 2 m/s) la position EKF2, corrigée de l'erreur GNSS injectée, retarde d'au plus 20 ms sur la position vraie. Pour tous les vols. | T | `Tools/analyze_navigation.py` |
+
+« Capteurs réalistes » : bruit blanc nominal, biais en marche aléatoire et erreur GNSS de Gauss-Markov (σ = 0,5 m horizontal, 1 m vertical, τ = 60 s) actifs. Avec ces capteurs, le véhicule tient la position que son estimateur croit tenir, pas la position vraie. Les exigences séparent donc ce qui relève de la commande (estimation − consigne) de ce qui relève de la navigation (estimation − vérité).
+
+Budgets d'erreur, établis avant le premier vol réaliste :
+
+- **Atterrissage (2,5 m).** PX4 prend comme point de départ la position GNSS à l'armement et se pose là où son estimation la retrouve. L'écart vrai vaut à peu près g(t_atterrissage) − g(t_armement), où g est l'erreur de Gauss-Markov ; par axe, sa variance vaut 2σ²(1 − e^(−Δt/τ)) ≤ 2σ², soit un écart type d'au plus 0,71 m. En 2D (loi de Rayleigh), P(r > 2,5 m) = exp(−2,5² / (2 × 0,5)) ≈ 0,2 %.
+- **Waypoints (3 m).** La limite de SIM-PX4-005 (2 m) plus le même terme d'erreur GNSS.
+- **Résidu de navigation (0,2 m RMS).** Sans autre référence de position absolue, l'EKF2 suit l'erreur GNSS ; ce qui reste vient du bruit blanc filtré et du retard de filtrage. Limite fixée à deux fois le bruit blanc horizontal par axe (0,1 m), sans modèle du retard de filtrage de l'EKF2 : le retard a été mesuré ensuite (voir `STATUS.md`).
 
 ## 5. Affichage (Unreal)
 
@@ -59,3 +73,10 @@ Remarque : QTG-05 est une **vérification** (le modèle est cohérent avec la th
 | --- | --- | --- | --- |
 | SIM-IG-001 | Unreal ne calcule aucune physique : il reçoit l'état du host et l'affiche. | I | revue du plugin |
 | SIM-IG-002 | Le rendu à 30 ou 144 FPS ne change pas la trajectoire (elle est calculée par le host). | A | architecture host / IG |
+
+## Historique
+
+| Révision | Date | Changements |
+| --- | --- | --- |
+| A | 8 décembre 2026 | Première version. |
+| B | 8 décembre 2026 | SIM-PX4-003 reformulée après FA-SIM-003 (l'exigence portait sur tout le démarrage de PX4, elle porte désormais sur l'état à l'armement). SIM-PX4-004/005 limitées aux capteurs `--ideal`. Ajout de SIM-SENS-006 et SIM-PX4-008 à 011 (vol avec capteurs réalistes), puis SIM-PX4-012 après FA-SIM-004. |

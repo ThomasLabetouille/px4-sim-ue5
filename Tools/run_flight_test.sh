@@ -9,7 +9,7 @@ SPEED="${2:-1}"
 BUILD="$(bash "$ROOT/Tools/build_linux.sh" | tail -1)"
 LOGS="$ROOT/logs/$VEH-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$LOGS"
-if [ "$VEH" = quad ]; then CFG=iris.json; AIRFRAME=10016; else CFG=aerosonde.json; AIRFRAME=22050; fi
+if [ "$VEH" = quad ]; then CFG=iris.json; AIRFRAME=22001; else CFG=aerosonde.json; AIRFRAME=22050; fi
 
 pkill -f simcore_px4_headless 2>/dev/null; pkill -x px4 2>/dev/null; sleep 1
 "$BUILD/PX4Link/simcore_px4_headless" --vehicle "$ROOT/Config/vehicles/$CFG" --speed "$SPEED" \
