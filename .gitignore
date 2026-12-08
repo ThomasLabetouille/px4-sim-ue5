@@ -14,3 +14,4 @@ Unreal/**/Saved/
 Unreal/**/DerivedDataCache/
 Unreal/**/.vs/
 Unreal/**/*.sln
+.scratch/

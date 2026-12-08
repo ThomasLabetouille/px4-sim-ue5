@@ -38,7 +38,11 @@ struct GnssConfig {
 };
 
 struct SensorConfig {
-    double noise_scale = 1.0;  // 0 gives ideal sensors (used to bring up the PX4 bridge)
+    double noise_scale = 1.0;       // scales the white noise of every sensor
+    bool correlated_errors = true;  // bias random walks, GNSS Gauss-Markov error, baro drift
+    // Note: never use noise_scale = 0 with PX4. Bit-identical successive samples make PX4 flag the
+    // sensor as stale ("MAG #0 failed: STALE!") and refuse to arm. "Ideal" means a little white
+    // noise and no correlated error (see simcore_px4_headless --ideal).
     uint32_t imu_period_us = 4000;     // 250 Hz
     uint32_t mag_period_us = 20000;    // 50 Hz
     uint32_t baro_period_us = 20000;   // 50 Hz
@@ -98,9 +102,13 @@ public:
     void reset(uint64_t seed);
     void setActuatorOutputs(const ActuatorOutputs& u) { vehicle_->setActuatorOutputs(u); }
 
-    // Advances by one physics step (1 ms). Returns the sensor frame if an IMU tick occurred at the
-    // START of this step, i.e. the frame describes the state at time timeUs() before stepping.
-    std::optional<SensorFrame> step();
+    // Sensor frame for the current time if an IMU tick is due and has not been produced yet.
+    std::optional<SensorFrame> pollSensors();
+    // Advances the physics by one step (1 ms) with the current actuator commands.
+    void advance();
+    // pollSensors() then advance(). The lockstep bridge calls them separately, so that it can wait
+    // for the autopilot's answer between the measurement and the physics step.
+    std::optional<SensorFrame> step() { auto f = pollSensors(); advance(); return f; }
     // Sensor frame at the current time, without advancing (used to start the PX4 handshake).
     SensorFrame sampleSensors();
 
@@ -138,6 +146,7 @@ private:
     Vec3 gust_;       // turbulence state [m/s, NED]
     double baro_drift_ = 0.0;
     std::deque<GnssSample> gnss_queue_;
+    uint64_t last_frame_us_ = ~0ULL;
 };
 
 }  // namespace simcore

@@ -1,1 +1,10 @@
-# PX4Link: added in phase 2
+add_library(px4link STATIC src/net.cpp src/px4_bridge.cpp)
+target_include_directories(px4link PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(px4link SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/ThirdParty/mavlink)
+target_link_libraries(px4link PUBLIC simcore thirdparty_headers PRIVATE px4sim_options)
+if(WIN32)
+  target_link_libraries(px4link PUBLIC ws2_32)
+endif()
+
+add_executable(simcore_px4_headless apps/simcore_px4_headless.cpp)
+target_link_libraries(simcore_px4_headless PRIVATE px4link px4sim_options)

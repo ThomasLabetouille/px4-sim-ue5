@@ -40,6 +40,7 @@ void Simulator::reset(uint64_t seed) {
     baro_drift_ = 0.0;
     gnss_queue_.clear();
     gnss_enabled_ = true;
+    last_frame_us_ = ~0ULL;
     vehicle_->resetActuators();
     initState();
 }
@@ -99,13 +100,15 @@ void Simulator::updateWind(double dt) {
     }
 }
 
-std::optional<SensorFrame> Simulator::step() {
-    std::optional<SensorFrame> out;
+std::optional<SensorFrame> Simulator::pollSensors() {
     const auto& sc = cfg_.sensors;
-    if (t_us_ % sc.imu_period_us == 0) {
-        out = makeFrame(t_us_ % sc.mag_period_us == 0, t_us_ % sc.baro_period_us == 0,
-                        t_us_ % sc.airspeed_period_us == 0, t_us_ % sc.gnss_period_us == 0);
-    }
+    if (t_us_ % sc.imu_period_us != 0 || last_frame_us_ == t_us_) return std::nullopt;
+    last_frame_us_ = t_us_;
+    return makeFrame(t_us_ % sc.mag_period_us == 0, t_us_ % sc.baro_period_us == 0,
+                     t_us_ % sc.airspeed_period_us == 0, t_us_ % sc.gnss_period_us == 0);
+}
+
+void Simulator::advance() {
     const double dt = kPhysicsStepUs * 1e-6;
     vehicle_->updateActuators(dt);
     updateWind(dt);
@@ -114,7 +117,6 @@ std::optional<SensorFrame> Simulator::step() {
                      [&](const RigidBodyState& s) { return totalWrench(s, env); });
     specific_force_ = totalWrench(state_, env).force_b / vehicle_->massProperties().mass;
     t_us_ += kPhysicsStepUs;
-    return out;
 }
 
 SensorFrame Simulator::sampleSensors() { return makeFrame(true, true, true, false); }
@@ -127,15 +129,16 @@ SensorFrame Simulator::makeFrame(bool mag, bool baro, bool airspeed, bool gnss) 
     f.time_us = t_us_;
 
     // IMU: white noise (density * sqrt(rate)) + bias random walk.
-    accel_bias_ += gaussVec(rng_imu_) * (sc.imu.accel_bias_rw * std::sqrt(dt) * k);
-    gyro_bias_ += gaussVec(rng_imu_) * (sc.imu.gyro_bias_rw * std::sqrt(dt) * k);
+    const double kc = sc.correlated_errors ? k : 0.0;
+    accel_bias_ += gaussVec(rng_imu_) * (sc.imu.accel_bias_rw * std::sqrt(dt) * kc);
+    gyro_bias_ += gaussVec(rng_imu_) * (sc.imu.gyro_bias_rw * std::sqrt(dt) * kc);
     f.accel = specific_force_ + accel_bias_ + gaussVec(rng_imu_) * (sc.imu.accel_noise_density / std::sqrt(dt) * k);
     f.gyro = state_.omega_b + gyro_bias_ + gaussVec(rng_imu_) * (sc.imu.gyro_noise_density / std::sqrt(dt) * k);
 
     const Environment env = environment();
     if (mag) f.mag = state_.q_nb.rotateInverse(sc.mag.field_ned) + gaussVec(rng_mag_) * (sc.mag.noise * k);
     if (baro) {
-        baro_drift_ += sc.baro.drift_pa_per_s * sc.baro_period_us * 1e-6;
+        if (sc.correlated_errors) baro_drift_ += sc.baro.drift_pa_per_s * sc.baro_period_us * 1e-6;
         const double p = env.pressure + baro_drift_ + rng_baro_.gaussian() * sc.baro.noise_pa * k;
         f.baro_pressure_pa = p;
         f.baro_altitude_m = pressureAltitude(p);
@@ -151,7 +154,7 @@ SensorFrame Simulator::makeFrame(bool mag, bool baro, bool airspeed, bool gnss) 
         const double T = sc.gnss_period_us * 1e-6;
         const double a = std::exp(-T / g.gm_tau);
         const Vec3 n = gaussVec(rng_gnss_);
-        const double sh = std::sqrt(1.0 - a * a) * k;
+        const double sh = std::sqrt(1.0 - a * a) * kc;
         gnss_gm_ = {a * gnss_gm_.x + g.gm_sigma_h * sh * n.x, a * gnss_gm_.y + g.gm_sigma_h * sh * n.y,
                     a * gnss_gm_.z + g.gm_sigma_v * sh * n.z};
         const Vec3 w = gaussVec(rng_gnss_);

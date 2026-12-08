@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "DroneSim IG",
+	"Description": "Image generator side of PX4 Sim UE5: receives the host state over UDP and draws it. No physics here.",
+	"Category": "Simulation",
+	"CreatedBy": "Thomas Labetouille",
+	"CanContainContent": false,
+	"Modules": [
+		{ "Name": "DroneSimIG", "Type": "Runtime", "LoadingPhase": "Default" }
+	]
+}

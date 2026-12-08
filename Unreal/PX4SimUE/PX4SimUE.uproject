@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Image generator (IG) for the PX4 Sim UE5 host: draws the state streamed by simcore_px4_headless.",
+	"Modules": [
+		{ "Name": "PX4SimUE", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "DroneSimIG", "Enabled": true }
+	]
+}
