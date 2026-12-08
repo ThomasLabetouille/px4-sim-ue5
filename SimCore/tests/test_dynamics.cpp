@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include "test_util.hpp"
+
 #include <cmath>
 #include <vector>
 
@@ -33,8 +35,8 @@ TEST_CASE("SIM-CORE-003 RK4 converges with order 4") {
     const double e1 = precessionError(0.04, T), e2 = precessionError(0.02, T), e3 = precessionError(0.01, T);
     const double p1 = std::log2(e1 / e2), p2 = std::log2(e2 / e3);
     MESSAGE("RK4 errors: " << e1 << " " << e2 << " " << e3 << ", observed orders " << p1 << " " << p2);
-    CHECK(p1 == doctest::Approx(4.0).epsilon(0.05));
-    CHECK(p2 == doctest::Approx(4.0).epsilon(0.05));
+    CHECK(relClose(p1, 4.0, 0.05));
+    CHECK(relClose(p2, 4.0, 0.05));
     // Sanity check of the test itself: explicit Euler on the same problem is first order.
     auto eulerErr = [&](double dt) {
         const MassProperties mp = MassProperties::make(2.0, Mat3::diag(0.5, 0.5, 0.8));
@@ -44,7 +46,7 @@ TEST_CASE("SIM-CORE-003 RK4 converges with order 4") {
         const double Om = (0.8 - 0.5) / 0.5 * 3.0;
         return (s.omega_b - Vec3{0.7 * std::cos(Om * T), 0.7 * std::sin(Om * T), 3.0}).norm();
     };
-    CHECK(std::log2(eulerErr(0.002) / eulerErr(0.001)) == doctest::Approx(1.0).epsilon(0.1));
+    CHECK(relClose(std::log2(eulerErr(0.002) / eulerErr(0.001)), 1.0, 0.1));
 }
 
 TEST_CASE("SIM-CORE-004 torque-free body conserves angular momentum and energy over 60 s") {
@@ -68,9 +70,9 @@ TEST_CASE("free fall matches the analytic parabola (RK4 is exact for polynomials
     RigidBodyState s;
     s.vel_ned = {3.0, -1.0, -5.0};
     for (int i = 0; i < 2000; ++i) s = rk4Step(s, 0.001, mp, Vec3{0, 0, kG0}, kNoWrench);
-    CHECK(s.pos_ned.x == doctest::Approx(6.0));
-    CHECK(s.pos_ned.y == doctest::Approx(-2.0));
-    CHECK(s.pos_ned.z == doctest::Approx(-10.0 + 0.5 * kG0 * 4.0));
+    CHECK(relClose(s.pos_ned.x, 6.0, 1e-9));
+    CHECK(relClose(s.pos_ned.y, -2.0, 1e-9));
+    CHECK(relClose(s.pos_ned.z, -10.0 + 0.5 * kG0 * 4.0, 1e-9));
 }
 
 TEST_CASE("a body-frame force is applied in the rotated direction") {
@@ -79,6 +81,6 @@ TEST_CASE("a body-frame force is applied in the rotated direction") {
     s.q_nb = Quat::fromEuler(0, 0, kPi / 2);  // nose to the East
     const WrenchFunction push = [](const RigidBodyState&) { return Wrench{{4.0, 0, 0}, {}}; };
     s = rk4Step(s, 1.0, mp, kNoGravity, push);
-    CHECK(s.vel_ned.x == doctest::Approx(0.0).epsilon(1e-12));
-    CHECK(s.vel_ned.y == doctest::Approx(2.0));
+    CHECK(std::abs(s.vel_ned.x) < 1e-12);
+    CHECK(relClose(s.vel_ned.y, 2.0, 1e-9));
 }

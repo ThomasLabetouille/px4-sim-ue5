@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include "test_util.hpp"
+
 #include <string>
 
 #include "simcore/fixed_wing.hpp"
@@ -45,7 +47,7 @@ TEST_CASE("SIM-CORE-006 a positive yaw torque turns the quadrotor to the right")
     // The iris is not symmetric (arms 0.22 m front, 0.20 m rear), so this differential command also
     // creates a roll moment: -sum(y_i * T_i) = -0.02 * (1.05^2 - 0.95^2) * T_hover.
     const double Th = quad->params().motor_constant * wh * wh;
-    CHECK(w0.moment_b.x == doctest::Approx(-0.02 * (1.05 * 1.05 - 0.95 * 0.95) * Th).epsilon(1e-9));
+    CHECK(relClose(w0.moment_b.x, -0.02 * (1.05 * 1.05 - 0.95 * 0.95) * Th, 1e-9));
     CHECK(std::abs(w0.moment_b.y) < 1e-12);
     const WrenchFunction w = [&](const RigidBodyState& x) { return quad->wrench(x, env); };
     for (int i = 0; i < 1000; ++i) s = rk4Step(s, 0.001, quad->massProperties(), kGravity, w);
@@ -68,7 +70,7 @@ TEST_CASE("quadrotor at rest on the ground: contact carries the weight, no drift
     CHECK(s.pos_ned.z > -0.10);  // slightly compressed
     CHECK(s.pos_ned.z < -0.09);
     const Wrench c = groundContactWrench(s, env, v->contacts());
-    CHECK(-c.force_b.z == doctest::Approx(1.5 * kG0).epsilon(1e-3));
+    CHECK(relClose(-c.force_b.z, 1.5 * kG0, 1e-3));
 }
 
 TEST_CASE("fixed wing: PX4 outputs map to the book's sign convention") {

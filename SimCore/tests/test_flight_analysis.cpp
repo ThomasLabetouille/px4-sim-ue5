@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include "test_util.hpp"
+
 #include <string>
 
 #include "simcore/flight_analysis.hpp"
@@ -47,11 +49,11 @@ TEST_CASE("SIM-FW-002..006 flight modes (QTG-05)") {
     MESSAGE("spiral: " << m.spiral.lambda.real() << " 1/s (time constant " << m.spiral.time_constant << " s)");
 
     // SIM-FW-002 (QTG-05a), tolerance fixed in Docs/SRS.md rev A
-    CHECK(m.short_period.wn == doctest::Approx(ap.short_period_wn).epsilon(0.10));
+    CHECK(relClose(m.short_period.wn, ap.short_period_wn, 0.10));
     // SIM-FW-003 (QTG-05b)
-    CHECK(m.phugoid.wn == doctest::Approx(ap.phugoid_wn).epsilon(0.20));
+    CHECK(relClose(m.phugoid.wn, ap.phugoid_wn, 0.20));
     // SIM-FW-004 (QTG-05c)
-    CHECK(m.roll.lambda.real() == doctest::Approx(ap.roll_lambda).epsilon(0.10));
+    CHECK(relClose(m.roll.lambda.real(), ap.roll_lambda, 0.10));
     // SIM-FW-005
     CHECK(m.short_period.zeta > 0.0);
     CHECK(m.phugoid.zeta > 0.0);
