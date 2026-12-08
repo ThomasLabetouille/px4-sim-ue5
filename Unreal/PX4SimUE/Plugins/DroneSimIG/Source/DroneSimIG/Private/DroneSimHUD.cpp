@@ -12,6 +12,8 @@ void ADroneSimHUD::DrawHUD()
 	if (!Ig || !Canvas) return;
 	const FDroneSimState& S = Ig->GetState();
 	UFont* Font = GEngine->GetMediumFont();
+	// Dark panel behind the text so that it stays readable against a bright sky.
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 10.f, 10.f, 760.f, 150.f);
 	float Y = 20.f;
 	auto Line = [&](const FString& Text, const FLinearColor& C = FLinearColor::White) {
 		DrawText(Text, C, 20.f, Y, Font, 1.0f);
@@ -29,7 +31,7 @@ void ADroneSimHUD::DrawHUD()
 	if (S.bEkf2Valid)
 	{
 		const double Err = FVector::Dist(S.LocationCm, S.Ekf2LocationCm) / 100.0;
-		Line(FString::Printf(TEXT("PX4 EKF2 position error %.2f m   (green: estimate, orange: truth)"), Err), FLinearColor(0.4f, 1.f, 0.4f));
+		Line(FString::Printf(TEXT("PX4 EKF2 gap %.2f m, telemetry delay included   (green: estimate, orange: truth)"), Err), FLinearColor(0.4f, 1.f, 0.4f));
 	}
 	Y += 10.f;
 	Line(TEXT("Instructor:  F freeze/resume   G GNSS off/on   W gust 8 m/s on/off   C camera"), FLinearColor(0.8f, 0.8f, 0.8f));

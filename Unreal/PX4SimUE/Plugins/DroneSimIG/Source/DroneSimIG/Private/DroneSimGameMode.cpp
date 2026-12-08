@@ -65,8 +65,8 @@ void ADroneSimGameMode::BuildScene()
 	{
 		const float D = i * 5000.f, H = 200000.f;
 		const FColor C = (i == 0) ? FColor(120, 120, 120) : FColor(70, 80, 60);
-		DrawDebugLine(W, FVector(D, -H, 3.f), FVector(D, H, 3.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
-		DrawDebugLine(W, FVector(-H, D, 3.f), FVector(H, D, 3.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
+		DrawDebugLine(W, FVector(D, -H, 30.f), FVector(D, H, 30.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
+		DrawDebugLine(W, FVector(-H, D, 30.f), FVector(H, D, 30.f), C, true, -1.f, 0, i == 0 ? 15.f : 6.f);
 	}
 	// Home pad and the corners of the reference missions (quad: 20 m square, plane: 400 m square).
 	SpawnShape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(0, 0, 1), FVector(2, 2, 0.02));

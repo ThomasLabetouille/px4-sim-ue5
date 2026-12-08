@@ -1,0 +1,71 @@
+# Guide de la deuxième passe
+
+Ce dépôt a été construit une première fois d'un bout à l'autre. Ce guide sert à le refaire étape par étape, en écrivant soi-même le code, avec la première passe comme corrigé. Chaque étape renvoie au commit de référence (`git show <commit>`), dit ce qu'il faut savoir expliquer en entretien, et liste les pièges déjà rencontrés pour ne pas y perdre de temps.
+
+Méthode conseillée pour chaque étape : lire l'exigence dans `Docs/SRS.md`, écrire le test d'abord, coder jusqu'à ce qu'il passe, puis seulement comparer avec la première passe.
+
+## Étape 1 — Maths et repères (commit `8def144`)
+
+À écrire : `Vec3`, `Mat3`, `Quat` (convention Hamilton, q_nb du corps vers NED), conversions NED / FRD / Unreal / ECEF / LLA.
+
+À savoir expliquer :
+- pourquoi NED → Unreal (n, e, d) → (100n, 100e, −100d) garde les mêmes angles d'Euler (le miroir sur z change la main du repère, exactement comme entre les deux conventions) ;
+- la formule ECEF → NED et pourquoi on itère pour ECEF → géodésique.
+
+Piège déjà rencontré : un test aller-retour ne voit pas un axe inversé, puisqu'il utilise la même rotation dans les deux sens. Il faut aussi tester le sens physique de chaque axe (descendre de 100 m baisse l'altitude de 100 m).
+
+## Étape 2 — Corps rigide et RK4 (commits `8def144`, `558b391`)
+
+À écrire : équations de Newton-Euler, RK4 avec réévaluation des forces à chaque étage, renormalisation du quaternion.
+
+À savoir expliquer : le terme gyroscopique ω × Jω ; pourquoi RK4 est d'ordre 4 et comment on le mesure (diviser dt par 2 divise l'erreur par 16) ; pourquoi la solution analytique de la précession d'un corps axisymétrique sert de référence.
+
+## Étape 3 — Véhicules (commit `8def144`)
+
+Quad : poussée kω², couple de traînée des rotors, moteurs du premier ordre. Avion : modèle de Beard & McLain chapitre 4, décrochage par fonction de mélange, hélice du supplément de la 2e édition.
+
+Pièges déjà rencontrés :
+- l'Iris n'est pas symétrique (bras 0,22 m devant, 0,20 m derrière) : une commande de lacet crée aussi du roulis, c'est physique ;
+- conventions de signe PX4 → livre : PX4 donne un couple positif (roulis droite, cabré, lacet droite), le livre a δe > 0 qui pique et δr > 0 qui fait tourner le nez à gauche.
+
+## Étape 4 — Trim et modes propres (commit `558b391`)
+
+À écrire : Newton sur 6 équations (α, β, δe, δt, δa, δr), jacobienne par différences finies centrées, valeurs propres (Hessenberg + QR de Francis), identification des modes.
+
+À savoir expliquer : pourquoi il faut un aileron au trim (couple de l'hélice) ; les approximations de l'oscillation d'incidence, de Lanchester et du roulis pur ; le critère de stabilité spirale (FA-SIM-001).
+
+Règle de méthode : écrire les tolérances dans la SRS et les commiter **avant** de lancer le calcul.
+
+## Étape 5 — Capteurs et simulateur (commit `07df9a0`)
+
+À écrire : horloge en microsecondes entières, flux aléatoire par capteur, bruit blanc à partir de la densité (σ = N·√fréquence), marche aléatoire du biais, Gauss-Markov du GNSS, file de latence.
+
+Pièges déjà rencontrés :
+- `doctest::Approx(x).epsilon(e)` ajoute une échelle de 1 : pour de petites valeurs, il accepte tout. Écrire les tolérances en relatif ou en absolu, explicitement ;
+- l'analyse d'Allan doit ajuster le bruit blanc et la marche aléatoire ensemble, sinon le biais de l'accéléromètre fausse la lecture à τ = 1 s.
+
+## Étape 6 — Pont PX4 (commit `3e19092`)
+
+À lire d'abord : `src/modules/simulation/simulator_mavlink/SimulatorMavlink.cpp` dans PX4 v1.17.0 (masques `fields_updated`, horloge réglée sur `time_usec` de HIL_SENSOR, sorties moteurs dans [0, 1] et gouvernes dans [−1, 1]).
+
+Pièges déjà rencontrés :
+- des capteurs parfaitement sans bruit sont refusés par PX4 (« MAG #0 failed: STALE! ») ;
+- un horodatage à 0 veut dire « jamais » dans PX4 : décaler l'horloge envoyée ;
+- avec les capteurs réalistes, le stationnaire dérive de ±1 m à cause de l'erreur corrélée du GNSS : pour valider le pont, utiliser `--ideal`.
+
+## Étape 7 — L'avion avec PX4 (commits `3e19092` et suivants)
+
+Airframe : `Config/px4/airframes/22050_px4simue5_aerosonde`. Pièges déjà rencontrés, dans l'ordre :
+- la station sol doit envoyer un heartbeat, sinon « No connection to the GCS » bloque l'armement (`NAV_DLL_ACT`) ;
+- PX4 refuse une mission d'avion sans atterrissage (`MIS_TKO_LAND_REQ`) ;
+- l'avion pique au début de la mission si on décolle dans la première minute (FA-SIM-002). La lecture du ULog avec pyulog (`tecs_status`, `vehicle_local_position.ref_alt`) a donné la cause en quelques minutes.
+
+## Étape 8 — Unreal (commits suivants)
+
+Plugin `DroneSimIG` : un `UTickableWorldSubsystem` lit l'état en UDP ; le pawn se place sur la pose reçue ; le mode de jeu construit la scène en C++ (pas d'asset binaire). Le protocole est un seul en-tête partagé avec le host (`PX4Link/include/px4link/ig_protocol.hpp`), dont la taille est vérifiée par `static_assert`.
+
+Vérification sans intervention : `-IgShotAfter=SECONDS -IgShotPath=FILE.png -IgQuitAfter=SECONDS` prend une capture automatique.
+
+## Suite
+
+Les phases suivantes du plan (capteurs réalistes en vol fermé, EKF en direct, rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.

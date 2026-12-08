@@ -34,9 +34,15 @@ def main():
         checks.append({"id": req, "pass": bool(ok), "measured": measured, "limit": limit})
 
     check("SIM-PX4-001 connection + scripted flight completed", ev.get("ok"), ev.get("error", "completed"), "no error")
-    pre = ev.get("preflight_warnings", [])
+    # Warnings caused by the test procedure itself, not by the simulated vehicle. PX4 emits this one at
+    # boot, before the test script's first GCS heartbeat. The list is short and every exclusion is reported.
+    procedural = ("No connection to the GCS",)
+    all_pre = ev.get("preflight_warnings", [])
+    pre = [w for w in all_pre if not any(p in w[2] for p in procedural)]
+    excluded = len(all_pre) - len(pre)
     check("SIM-PX4-003 arm without pre-flight warning", "armed" in e and len(pre) == 0,
-          f"{len(pre)} warning(s) before arming" + (f": {pre[0][2]}" if pre else ""), "0")
+          f"{len(pre)} warning(s) before arming" + (f": {pre[0][2]}" if pre else "")
+          + (f" ({excluded} procedural excluded: GCS not yet connected)" if excluded else ""), "0")
 
     if ev["vehicle"] == "quad" and "hover_start" in e and "hover_end" in e:
         w = window(rows, e["hover_start"], e["hover_end"])
