@@ -5,6 +5,7 @@
 #include <string>
 
 #include "simcore/fixed_wing.hpp"
+#include "simcore/flight_analysis.hpp"
 #include "simcore/quadrotor.hpp"
 
 using namespace simcore;
@@ -103,4 +104,25 @@ TEST_CASE("fixed wing: PX4 outputs map to the book's sign convention") {
     MESSAGE("static thrust at full throttle: " << T << " N (weight " << 11.0 * kG0 << " N)");
     CHECK(T > 20.0);
     CHECK(T < 2.0 * 11.0 * kG0);
+}
+
+TEST_CASE("fixed wing: thrust map of an identified aircraft (avion_a.json)") {
+    auto v = loadVehicleFromFile(kConfig + "/vehicles/avion_a.json");
+    auto* fw = dynamic_cast<FixedWing*>(v.get());
+    REQUIRE(fw != nullptr);
+    double T = 0, Q = 0;
+    fw->propeller(16.0, 0.0, 1.2, T, Q);
+    CHECK(T == 0.0);
+    fw->propeller(16.0, 0.6, 1.1, T, Q);
+    // thrust = rho (t2 dt^2 + t1 dt Va), read back from the file through the loader
+    const double t2 = 4.613, t1 = 0.0;  // values of the identification report, to 4 digits
+    CHECK(relClose(T, 1.1 * (t2 * 0.36 + t1 * 0.6 * 16.0), 1e-3));
+    CHECK(Q == 0.0);
+    // The identified aircraft trims at its logged cruise (16 m/s, ~0.55 throttle) with physical controls.
+    Environment env;
+    env.density = 1.106;
+    const TrimResult tr = trimStraight(*fw, 16.0, 0.0, env);
+    CHECK(tr.converged);
+    CHECK(tr.controls.throttle > 0.4);
+    CHECK(tr.controls.throttle < 0.7);
 }

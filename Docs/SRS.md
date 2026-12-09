@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision C, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision D, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -82,7 +82,27 @@ Le filtre de Kalman à état d'erreur de [drone-nav-estimation](https://github.c
 
 Les seuils de SIM-NAV-003 et 004 ont été fixés avant le premier lancement des tests ; ceux de SIM-NAV-005 et 006 avant la campagne de vérification. Une erreur normalisée RMS de 1 correspond à un filtre dont l'incertitude annoncée est exactement la bonne ; [0,5 ; 1,5] laisse la place à la variabilité d'un petit nombre de réalisations d'une erreur corrélée sur 60 s.
 
-## 6. Affichage (Unreal)
+## 6. Mini-QTG : le modèle contre des vols réels
+
+Référence : deux vols publics d'un même avion à voilure fixe sous PX4 (« avion A », review.px4.io) : `7ce4abb5-cacd-4732-a302-acd3a265deed` (A1) et `178e9452-5ce8-4024-9ef5-1e9ce6da4cd9` (A2). Masse, inerties et géométrie de l'avion sont inconnues ; elles sont supposées, et seuls les rapports (force / masse, moment / inertie) sont identifiés.
+
+Méthode, fixée avant la comparaison au vol A2 :
+- **identification sur A1 seul** (`Tools/qtg/identify.py`) : calage en lacet de l'autopilote (dérapage apparent en palier), C_L_0 (segments quasi stationnaires, pente C_L_α donnée par la théorie de l'aile finie pour l'allongement supposé), C_D_p et poussée (bilan d'énergie sur tout le vol libre, Oswald e = 0,8 supposé), C_Y_0 et C_Y_β (segments), C_ℓ_p, C_ℓ_δa et C_ℓ_0 (erreur de sortie sur les fenêtres de vol manuel). Les autres coefficients viennent de l'Aerosonde, faute de pouvoir être identifiés sur ces journaux ;
+- **validation sur A2** (`Tools/qtg/run_qtg.py`) : les conditions de chaque test sont extraites de A2 par les mêmes règles (`Tools/qtg/segments.py`), et SimCore est évalué à ces conditions (`simcore_qtg`) ;
+- **chaque test a ses mutants** (`Tools/qtg/campaign.py`) : il doit passer sur le modèle et échouer sur au moins un modèle volontairement faussé ; sinon il est déclaré non valide.
+
+| ID | Test | Conditions extraites du vol | Grandeur comparée | Tolérance |
+| --- | --- | --- | --- | --- |
+| QTG-01 | Trim en palier, trois vitesses (terciles des paliers) | Fenêtres de 5 s : ailes à plat (< 5°), vario < 0,4 m/s, vitesse et gaz stables | Gaz et assiette de trim, moyennés par tiers de vitesse | ±0,05 de gaz, ±1° d'assiette |
+| QTG-02 | Plein gaz | Au moins 3 s à gaz ≥ 0,95, inclinaison < 15°, hors des 8 premières secondes de vol | Excès de puissance spécifique (vario + V·dV/dt / g) contre vario de montée stabilisée du modèle à la même vitesse | ±10 % |
+| QTG-03 | Virage stabilisé | Fenêtres de 5 s : inclinaison 12 à 45° stable, vario < 0,5 m/s, gaz stables | Taux de virage (écart relatif moyen) et gaz (écart moyen), à inclinaison, vitesse et dérapage du vol | ±5 %, ±0,05 de gaz |
+| QTG-04 | Réponse en roulis, commandes rejouées | Fenêtres de 3 s de vol manuel (gouvernes = manches) avec activité des ailerons | p, part de variance expliquée (VAF) sur l'ensemble des fenêtres, en partant de l'état enregistré | VAF ≥ 60 % |
+
+Les tolérances de QTG-01 à 03 sont celles du plan du projet ; celle de QTG-04, « à fixer », l'est ici : le modèle de roulis identifié sur A1 explique 74 à 76 % de la variance de p sur ses propres fenêtres, et 60 % laisse la marge d'un vol à l'autre.
+
+Contrôle de cohérence fait sur A1 avant de figer cette section (ce n'est pas une validation, A1 a servi à l'identification) : QTG-01 et QTG-04 passent ; QTG-02 n'a pas de fenêtre plein gaz sur A1 ; QTG-03 donne un taux de virage 9 % sous le vol, gaz à 0,003 près. Le vol tourne plus vite que ne l'explique son inclinaison ; causes possibles : étalonnage de la vitesse air, virages pas tout à fait stabilisés sur 5 s, modèle de force latérale. QTG-03 est donc attendu en échec sur A2, et il est maintenu tel quel plutôt qu'ajusté.
+
+## 7. Affichage (Unreal)
 
 | ID | Exigence | Méthode | Vérifiée par |
 | --- | --- | --- | --- |
@@ -96,3 +116,4 @@ Les seuils de SIM-NAV-003 et 004 ont été fixés avant le premier lancement des
 | A | 8 décembre 2026 | Première version. |
 | B | 8 décembre 2026 | SIM-PX4-003 reformulée après FA-SIM-003 (l'exigence portait sur tout le démarrage de PX4, elle porte désormais sur l'état à l'armement). SIM-PX4-004/005 limitées aux capteurs `--ideal`. Ajout de SIM-SENS-006 et SIM-PX4-008 à 011 (vol avec capteurs réalistes), puis SIM-PX4-012 après FA-SIM-004. |
 | C | 9 décembre 2026 | Section 5, estimateur embarqué : SIM-NAV-001 à 006. SIM-PX4-012 : critère de retard jugé seulement quand la mesure le résout, d'après son erreur type (voir `notes/verification_log.md`). |
+| D | 9 décembre 2026 | Section 6, mini-QTG (QTG-01 à 04) : référence, méthode, règles d'extraction et tolérances, écrites avant la comparaison au vol de validation. |

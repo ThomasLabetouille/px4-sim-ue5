@@ -60,8 +60,16 @@ std::unique_ptr<Vehicle> loadFixedWing(const json& j) {
                        g("C_n_0"), g("C_n_beta"), g("C_n_p"), g("C_n_r"), g("C_n_delta_a"), g("C_n_delta_r")};
     const json& pr = j.at("propulsion");
     auto h = [&](const char* k) { return pr.at(k).get<double>(); };
-    PropulsionParams p{h("D_prop"), h("KV"), h("KQ"), h("R_motor"), h("i0"), h("V_max"),
-                       h("C_Q2"), h("C_Q1"), h("C_Q0"), h("C_T2"), h("C_T1"), h("C_T0")};
+    PropulsionParams p{};
+    if (pr.value("model", std::string("motor_propeller")) == "thrust_map") {
+        p.thrust_map = true;
+        p.t2 = h("t2");
+        p.t1 = pr.value("t1", 0.0);
+    } else {
+        p.D_prop = h("D_prop"); p.KV = h("KV"); p.KQ = h("KQ"); p.R_motor = h("R_motor"); p.i0 = h("i0");
+        p.V_max = h("V_max"); p.C_Q2 = h("C_Q2"); p.C_Q1 = h("C_Q1"); p.C_Q0 = h("C_Q0");
+        p.C_T2 = h("C_T2"); p.C_T1 = h("C_T1"); p.C_T0 = h("C_T0");
+    }
     FwOutputMap map;
     if (j.contains("outputs")) {
         const json& o = j.at("outputs");

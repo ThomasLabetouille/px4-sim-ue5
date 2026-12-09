@@ -27,6 +27,10 @@ struct PropulsionParams {
     double V_max;           // battery voltage at full throttle [V]
     double C_Q2, C_Q1, C_Q0;
     double C_T2, C_T1, C_T0;
+    // Alternative model for aircraft identified from flight logs, whose motor and propeller are unknown:
+    // thrust = rho (t2 throttle^2 + t1 throttle Va), no torque ("model": "thrust_map" in the JSON).
+    bool thrust_map = false;
+    double t2 = 0.0, t1 = 0.0;
 };
 
 // Control surface deflections [rad] and throttle [0, 1], in the book's sign convention:

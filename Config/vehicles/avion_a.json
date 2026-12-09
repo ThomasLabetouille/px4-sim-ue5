@@ -1,0 +1,118 @@
+{
+  "type": "fixed_wing",
+  "name": "avion_a",
+  "source": "Identified by Tools/qtg/identify.py on PX4 log 7ce4abb5-cacd-4732-a302-acd3a265deed.ulg (review.px4.io, public). Identified: C_L_0, C_D_p, C_Y_0, C_Y_beta, C_ell_p, C_ell_delta_a, C_ell_0, thrust map. C_L_alpha from thin-airfoil theory, e = 0.8 (class). Other aerodynamic coefficients: Aerosonde (Config/vehicles/aerosonde.json), not identifiable from this log. Mass, inertia and geometry ASSUMED.",
+  "identified": [
+    "C_L_0",
+    "C_D_p",
+    "C_Y_0",
+    "C_Y_beta",
+    "C_ell_p",
+    "C_ell_delta_a",
+    "C_ell_0"
+  ],
+  "imu_yaw_offset_deg": 9.67274800644105,
+  "assumed": {
+    "mass": 2.0,
+    "S_wing": 0.4,
+    "b": 1.8,
+    "c": 0.22,
+    "Jx": 0.12,
+    "Jy": 0.1,
+    "Jz": 0.2,
+    "Jxz": 0.0
+  },
+  "mass": 2.0,
+  "inertia": {
+    "Jx": 0.12,
+    "Jy": 0.1,
+    "Jz": 0.2,
+    "Jxz": 0.0
+  },
+  "aero": {
+    "S_wing": 0.4,
+    "b": 1.8,
+    "c": 0.22,
+    "e": 0.8,
+    "C_L_0": 0.34596069343614866,
+    "C_L_alpha": 4.920479353785644,
+    "C_L_q": 7.95,
+    "C_L_delta_e": 0.13,
+    "C_D_p": 0.020430530773391676,
+    "C_D_q": 0.0,
+    "C_D_delta_e": 0.0,
+    "C_m_0": 0.0135,
+    "C_m_alpha": -2.74,
+    "C_m_q": -38.21,
+    "C_m_delta_e": -0.99,
+    "M": 50.0,
+    "alpha0": 0.3,
+    "C_Y_0": -0.0021502252265704247,
+    "C_Y_beta": -0.05132661121655779,
+    "C_Y_p": 0.0,
+    "C_Y_r": 0.0,
+    "C_Y_delta_a": 0.075,
+    "C_Y_delta_r": 0.19,
+    "C_ell_0": -0.0012706760539689058,
+    "C_ell_beta": -0.13,
+    "C_ell_p": -0.8919337808563436,
+    "C_ell_r": 0.25,
+    "C_ell_delta_a": 0.2590579826272248,
+    "C_ell_delta_r": 0.0024,
+    "C_n_0": 0.0,
+    "C_n_beta": 0.073,
+    "C_n_p": 0.069,
+    "C_n_r": -0.095,
+    "C_n_delta_a": -0.011,
+    "C_n_delta_r": -0.069
+  },
+  "propulsion": {
+    "model": "thrust_map",
+    "t2": 4.613271675843445,
+    "t1": 0.0
+  },
+  "outputs": {
+    "throttle": 0,
+    "aileron_left": 1,
+    "aileron_right": 2,
+    "elevator": 3,
+    "rudder": 4,
+    "max_deflection": 0.35,
+    "servo_tau": 0.02
+  },
+  "contacts": [
+    {
+      "pos": [
+        0.3,
+        0.0,
+        0.1
+      ],
+      "stiffness": 4000.0,
+      "damping": 80.0,
+      "mu_long": 0.3,
+      "mu_lat": 0.6
+    },
+    {
+      "pos": [
+        -0.1,
+        0.35,
+        0.1
+      ],
+      "stiffness": 4000.0,
+      "damping": 80.0,
+      "mu_long": 0.3,
+      "mu_lat": 0.6
+    },
+    {
+      "pos": [
+        -0.1,
+        -0.35,
+        0.1
+      ],
+      "stiffness": 4000.0,
+      "damping": 80.0,
+      "mu_long": 0.3,
+      "mu_lat": 0.6
+    }
+  ]
+}

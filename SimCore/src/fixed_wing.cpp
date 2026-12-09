@@ -1,5 +1,6 @@
 #include "simcore/fixed_wing.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -51,6 +52,10 @@ void FixedWing::propeller(double Va, double throttle, double rho, double& thrust
     thrust = 0.0;
     torque = 0.0;
     if (throttle <= 1e-6) return;
+    if (p_.thrust_map) {
+        thrust = std::max(0.0, rho * (p_.t2 * throttle * throttle + p_.t1 * throttle * Va));
+        return;
+    }
     const double D = p_.D_prop;
     const double twoPi = 2.0 * kPi;
     const double V_in = p_.V_max * throttle;
