@@ -1,0 +1,48 @@
+{
+  "id": "S08_quad_mag_disturbance",
+  "vehicle": "quad",
+  "title": "Quadrirotor : perturbation magnétique de 0,15 G pendant 30 s",
+  "hover_s": 75,
+  "faults": [
+    {
+      "name": "mag_on",
+      "command": "mag_offset",
+      "args": [
+        0.15,
+        0,
+        0
+      ],
+      "at": "hover_start",
+      "delay": 10
+    },
+    {
+      "name": "mag_off",
+      "command": "mag_offset",
+      "args": [
+        0,
+        0,
+        0
+      ],
+      "at": "hover_start",
+      "delay": 40
+    }
+  ],
+  "end": {
+    "at": "hover_start",
+    "delay": 70
+  },
+  "criteria": [
+    {
+      "type": "max_drift_h",
+      "max": 3.0,
+      "from": "fault:mag_on",
+      "to": "end"
+    },
+    {
+      "type": "min_alt",
+      "min": 3.0,
+      "from": "fault:mag_on",
+      "to": "end"
+    }
+  ]
+}

@@ -49,6 +49,10 @@ Un QTG compare le simulateur à des vols de référence, test par test, avec des
 
 Le résultat est négatif. Le roulis rejoué passe, mais ses deux mutants aussi : le test ne sait pas échouer. Le trim, la montée plein gaz et le virage échouent. Le même modèle identifié sur l'un ou l'autre vol change de 22 à 24 % sur la poussée, la portance et l'efficacité des ailerons. Les journaux n'ont ni tension de batterie, ni masse, ni centrage, et leurs commandes sont enregistrées à 10 Hz. Autre trouvaille : l'autopilote est monté tourné de 9° par rapport à l'avion. Analyse et liste des données qu'il faudrait pour conclure : [`Docs/qtg/README.md`](Docs/qtg/README.md).
 
+## Pannes
+
+Huit scénarios (`Config/scenarios/`) injectent une panne en vol par le même canal que le poste instructeur : perte et saut du GNSS, moteur arrêté, Pitot bouché, perturbation magnétique, vent et turbulence. Chacun a des critères écrits avant son premier vol. Six passent. Sur l'avion, PX4 ne signale pas la perte du GNSS : il finit sa mission à l'estime et retrouve sa position à 11 m près au bout d'une minute. Le critère d'altitude du scénario magnétique mesurait en fait l'erreur verticale du GNSS. Les deux échecs sont gardés et expliqués dans [`Docs/notes/fault_scenarios.md`](Docs/notes/fault_scenarios.md).
+
 ## Lancer
 
 Sous Linux ou WSL2, avec PX4 v1.17.0 compilé dans `~/PX4-Autopilot` (`make px4_sitl_default`), Eigen 3 (`libeigen3-dev`) et `pymavlink` installés :
@@ -68,6 +72,7 @@ Le mini-QTG, avec les deux journaux de l'avion A téléchargés depuis review.px
 
 ```bash
 python3 Tools/qtg/campaign.py DOSSIER_DES_JOURNAUX logs/qtg         # identification, validation, mutants
+bash Tools/run_scenarios.sh 2                                      # les 8 scénarios de pannes (~25 min)
 ```
 
 Pour voir le vol, ouvrir `Unreal/PX4SimUE/PX4SimUE.uproject` avec UE 5.8 (le projet compile ses modules C++ au premier lancement) et lancer le jeu pendant que le simulateur tourne. Le simulateur envoie l'état en UDP sur le port 5600 ; avec WSL2 en mode réseau `mirrored`, localhost suffit.
@@ -121,7 +126,7 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 - Mon filtre est réglé sur le vrai modèle d'erreur du simulateur ; reste à mesurer ce que coûte un réglage faux, et à le confronter aux pannes (perte et saut de GNSS).
 - Un QTG concluant : il faut des vols faits pour ça (manœuvres dédiées, actionneurs à 50 Hz, tension de batterie, avion pesé) ; et un critère de gain pour QTG-04.
 - Le rejeu des vols réels en 3D dans Unreal (lecture de l'état EKF2 sur une ligne de temps).
-- Scénarios de pannes en fichier, sortie DIS, géoréférencement Cesium.
+- Sortie DIS, géoréférencement Cesium. Pour les pannes : injection native de PX4 en seconde source, vol jumeau sans panne pour des critères spécifiques, scénarios en CI.
 - La CI GitHub compile et teste SimCore et NavEst ; le vol en boucle fermée avec PX4 n'y tourne pas encore ([`closed_loop.yml`](.github/workflows/closed_loop.yml), déclenchement manuel, jamais exécuté).
 
 ## Sources

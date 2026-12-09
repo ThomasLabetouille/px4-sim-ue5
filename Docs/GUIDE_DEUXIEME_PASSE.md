@@ -113,6 +113,18 @@ Pièges déjà rencontrés :
 - la tension de batterie peut être absente (0 V) : la poussée par commande de gaz n'est alors pas comparable d'un vol à l'autre ;
 - une variance expliquée élevée ne prouve pas un bon gain : le QTG-04 l'a montré.
 
+## Étape 12 — Scénarios de pannes
+
+Dans cet ordre :
+1. les crochets de panne de SimCore, et le test qui prouve qu'ils ne touchent à aucun flux aléatoire (SIM-FLT-001) ;
+2. les nouvelles commandes du protocole hôte/IG : une panne arrive toujours par le même canal, poste instructeur ou fichier ;
+3. le planificateur de pannes du script de vol (pannes datées par rapport aux phases du vol, fin de vol décidée par le scénario) ;
+4. les scénarios et leurs critères, **avant** le premier vol ; puis `analyze_scenario.py`.
+
+À savoir expliquer : la différence entre ce que teste un scénario (la réaction de l'ensemble PX4 + simulateur) et ce que teste un test unitaire de panne (le crochet lui-même) ; pourquoi un critère doit être spécifique de la panne ; pourquoi PX4 traite la perte du GNSS différemment sur un avion.
+
+Pièges déjà rencontrés : un critère d'altitude qui mesurait l'erreur verticale du GNSS (S08) ; un attendu calqué sur le quadrirotor et faux pour l'avion (S02).
+
 ## Suite
 
-Les phases suivantes du plan (scénarios de pannes, DIS, Cesium, rejeu 3D) ne sont pas commencées. Elles se font directement dans la deuxième passe.
+Restent la CI en boucle fermée avec PX4, la sortie DIS, Cesium et le rejeu 3D. Ils se font directement dans la deuxième passe.

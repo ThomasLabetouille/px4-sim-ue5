@@ -46,6 +46,14 @@ enum class Command : uint32_t {
     GnssOff = 3,
     GnssOn = 4,
     SetWind = 5,  // args: north, east, down [m/s]
+    // Fault injection (scenario files, Tools/px4_flight_test.py --scenario). Same channel as the
+    // instructor station: a fault reaches the simulator the same way whoever triggers it.
+    GnssJump = 6,       // args: north, east, down offset of the receiver position [m]; zeros to remove
+    ActuatorFail = 7,   // args: output index, 1 failed / 0 restored
+    PitotBlock = 8,     // args: 1 blocked (reading frozen) / 0 cleared
+    MagOffset = 9,      // args: x, y, z disturbance in body axes [G]; zeros to remove
+    Turbulence = 10,    // args: sigma x, y, z [m/s]
+    BaroOffset = 11,    // args: offset [Pa]
 };
 
 struct CommandPacket {

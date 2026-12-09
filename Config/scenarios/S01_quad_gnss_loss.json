@@ -1,0 +1,52 @@
+{
+  "id": "S01_quad_gnss_loss",
+  "vehicle": "quad",
+  "title": "Quadrirotor : perte du GNSS 30 s en stationnaire",
+  "hover_s": 90,
+  "faults": [
+    {
+      "name": "gnss_off",
+      "command": "gnss_off",
+      "at": "hover_start",
+      "delay": 10
+    },
+    {
+      "name": "gnss_on",
+      "command": "gnss_on",
+      "at": "hover_start",
+      "delay": 40
+    }
+  ],
+  "end": {
+    "at": "hover_start",
+    "delay": 80
+  },
+  "criteria": [
+    {
+      "type": "px4_text",
+      "pattern": "(?i)gps|gnss|position|navigation|failsafe",
+      "after": "fault:gnss_off",
+      "within_s": 15
+    },
+    {
+      "type": "impact",
+      "max_vd": 2.0
+    },
+    {
+      "type": "navest_vs_sigma",
+      "at": "fault:gnss_on",
+      "k": 3.0
+    }
+  ],
+  "info": [
+    {
+      "type": "drift_h",
+      "from": "fault:gnss_off",
+      "to": "fault:gnss_on"
+    },
+    {
+      "type": "nav_errors",
+      "at": "fault:gnss_on"
+    }
+  ]
+}

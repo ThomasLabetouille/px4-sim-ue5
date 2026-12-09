@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision D, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision E, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -102,7 +102,30 @@ Les tolérances de QTG-01 à 03 sont celles du plan du projet ; celle de QTG-04,
 
 Contrôle de cohérence fait sur A1 avant de figer cette section (ce n'est pas une validation, A1 a servi à l'identification) : QTG-01 et QTG-04 passent ; QTG-02 n'a pas de fenêtre plein gaz sur A1 ; QTG-03 donne un taux de virage 9 % sous le vol, gaz à 0,003 près. Le vol tourne plus vite que ne l'explique son inclinaison ; causes possibles : étalonnage de la vitesse air, virages pas tout à fait stabilisés sur 5 s, modèle de force latérale. QTG-03 est donc attendu en échec sur A2, et il est maintenu tel quel plutôt qu'ajusté.
 
-## 7. Affichage (Unreal)
+## 7. Pannes
+
+Les pannes sont injectées dans le simulateur, jamais dans PX4. Elles passent par le canal de commande du poste instructeur (UDP 5601, `ig_protocol.hpp`), que ce soit une touche dans Unreal ou un fichier de scénario qui les déclenche. Un scénario (`Config/scenarios/*.json`) fixe ses pannes par rapport aux phases du vol, l'instant où il se termine et ses critères. `Tools/run_scenarios.sh` le fait voler, `Tools/analyze_scenario.py` le note.
+
+| ID | Exigence | Méthode | Vérifiée par |
+| --- | --- | --- | --- |
+| SIM-FLT-001 | Une panne de GNSS (saut), de magnétomètre ou de baromètre modifie la mesure exactement de sa valeur pendant qu'elle est active, et ne change aucun flux aléatoire : hors de la fenêtre de panne, toutes les mesures sont identiques au bit près à celles d'un vol sans panne. | T | `test_sensors_simulator.cpp` |
+| SIM-FLT-002 | Un Pitot bouché fige la lecture de pression différentielle, et elle redevient vivante quand la panne cesse ; une sortie d'actionneur en panne reste à zéro quelle que soit la commande de PX4. | T | `test_sensors_simulator.cpp` |
+| SIM-SCN-001 à 008 | Chaque scénario de `Config/scenarios/` satisfait ses critères, à ×2. | T | `Tools/run_scenarios.sh` |
+
+Les critères des scénarios ont été écrits avant leur première exécution. Ils portent sur ce que le pilote d'un vrai drone attendrait : PX4 signale la panne, l'appareil ne décroche pas et ne percute pas le sol, et l'incertitude annoncée par l'estimateur embarqué couvre son erreur. Une partie d'entre eux teste donc le comportement de PX4 autant que celui du simulateur ; l'écart à l'attendu est consigné, pas corrigé dans le critère.
+
+| Scénario | Panne | Critères |
+| --- | --- | --- |
+| S01 | Quadrirotor en stationnaire, GNSS coupé 30 s | message de PX4 dans les 15 s ; contact avec le sol ≤ 2 m/s ; erreur de NavEst à la fin ≤ 3 σ annoncés |
+| S02 | Avion en mission, GNSS coupé 60 s | message de PX4 dans les 15 s ; altitude ≥ 15 m et vitesse air ≥ 12 m/s ; erreur de NavEst ≤ 3 σ |
+| S03 | Avion en mission, position GNSS décalée de 50 m pendant 20 s | altitude ≥ 15 m et vitesse air ≥ 12 m/s ; erreurs de navigation de NavEst et de l'EKF2 rapportées |
+| S04 | Quadrirotor en stationnaire, moteur 1 arrêté | drapeau du détecteur de pannes de PX4 levé dans les 2 s |
+| S05 | Avion en mission, moteur arrêté à 60 m | vitesse air ≥ 12 m/s tant que l'altitude dépasse 5 m (pas de décrochage en plané) |
+| S06 | Avion en mission, Pitot bouché | message de PX4 sur la vitesse air dans les 30 s ; altitude ≥ 15 m et vitesse air ≥ 12 m/s |
+| S07 | Avion, vent d'ouest de 6 m/s et turbulence (σ 1,5 m/s) dès le décollage | mission terminée ; vitesse air ≥ 12 m/s ; altitude ≥ 15 m en mission |
+| S08 | Quadrirotor en stationnaire, perturbation magnétique de 0,15 G pendant 30 s | dérive horizontale ≤ 3 m ; altitude ≥ 3 m |
+
+## 8. Affichage (Unreal)
 
 | ID | Exigence | Méthode | Vérifiée par |
 | --- | --- | --- | --- |
@@ -117,3 +140,4 @@ Contrôle de cohérence fait sur A1 avant de figer cette section (ce n'est pas u
 | B | 8 décembre 2026 | SIM-PX4-003 reformulée après FA-SIM-003 (l'exigence portait sur tout le démarrage de PX4, elle porte désormais sur l'état à l'armement). SIM-PX4-004/005 limitées aux capteurs `--ideal`. Ajout de SIM-SENS-006 et SIM-PX4-008 à 011 (vol avec capteurs réalistes), puis SIM-PX4-012 après FA-SIM-004. |
 | C | 9 décembre 2026 | Section 5, estimateur embarqué : SIM-NAV-001 à 006. SIM-PX4-012 : critère de retard jugé seulement quand la mesure le résout, d'après son erreur type (voir `notes/verification_log.md`). |
 | D | 9 décembre 2026 | Section 6, mini-QTG (QTG-01 à 04) : référence, méthode, règles d'extraction et tolérances, écrites avant la comparaison au vol de validation. |
+| E | 9 décembre 2026 | Section 7, pannes : SIM-FLT-001 et 002, scénarios SIM-SCN-001 à 008. |

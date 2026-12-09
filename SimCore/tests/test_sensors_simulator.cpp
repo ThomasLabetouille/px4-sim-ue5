@@ -177,3 +177,70 @@ TEST_CASE("SIM-SENS-006 the GNSS Gauss-Markov error starts from its stationary d
     Simulator si(ideal);
     CHECK(si.gnssCorrelatedError().norm() == 0.0);
 }
+
+TEST_CASE("SIM-FLT-001 fault hooks act on the measurements and leave the noise streams untouched") {
+    // Same seed, one simulator with faults switched on then off: every measurement outside the fault
+    // window is bit-identical to the reference run, inside it differs exactly by the fault.
+    SimulatorConfig c = quadConfig(1.0);
+    Simulator ref(c), sim(c);
+    const Vec3 jump{50.0, -20.0, 0.0}, magd{0.15, 0.0, 0.0};
+    int checked = 0;
+    for (int i = 0; i < 8000; ++i) {
+        const bool on = i >= 2000 && i < 5000;
+        if (i == 2000) { sim.setGnssOffset(jump); sim.setMagOffset(magd); sim.setBaroOffset(100.0); }
+        if (i == 5000) { sim.setGnssOffset({}); sim.setMagOffset({}); sim.setBaroOffset(0.0); }
+        auto a = ref.step();
+        auto b = sim.step();
+        REQUIRE(a.has_value() == b.has_value());
+        if (!a) continue;
+        if (a->mag) CHECK((*b->mag - *a->mag - (on ? magd : Vec3{})).norm() < 1e-12);
+        if (a->baro_pressure_pa) CHECK(std::abs(*b->baro_pressure_pa - *a->baro_pressure_pa - (on ? 100.0 : 0.0)) < 1e-9);
+        if (a->gnss) {
+            // GNSS samples are delivered 120 ms after validity: compare in NED at the validity instant.
+            const bool valid_on = a->gnss->time_us >= 2000000ull && a->gnss->time_us < 5000000ull;
+            const Vec3 d = frames::llaToNed(b->gnss->lla, c.home) - frames::llaToNed(a->gnss->lla, c.home);
+            CHECK((d - (valid_on ? jump : Vec3{})).norm() < 1e-6);
+            ++checked;
+        }
+        CHECK(a->accel.x == b->accel.x);
+        CHECK(a->gyro.z == b->gyro.z);
+    }
+    CHECK(checked > 70);
+}
+
+TEST_CASE("SIM-FLT-002 blocked Pitot freezes the reading; failed actuator output is forced to zero") {
+    SimulatorConfig c;
+    c.vehicle_file = kConfig + "/vehicles/aerosonde.json";
+    c.start_airspeed = 25.0;
+    c.start_altitude = 100.0;
+    Simulator sim(c);
+    double frozen = -1.0;
+    for (int i = 0; i < 3000; ++i) {
+        if (i == 1000) sim.setPitotBlocked(true);
+        auto f = sim.step();
+        if (f && f->diff_pressure_pa && i > 1000) {
+            if (frozen < 0) frozen = *f->diff_pressure_pa;
+            CHECK(*f->diff_pressure_pa == frozen);
+        }
+    }
+    CHECK(frozen > 100.0);  // ~ 0.5 rho 25^2
+    sim.setPitotBlocked(false);
+    double last = 0.0;
+    int n = 0;
+    for (int i = 0; i < 200; ++i)
+        if (auto f = sim.step(); f && f->diff_pressure_pa) { last = *f->diff_pressure_pa; ++n; }
+    CHECK(n > 0);
+    CHECK(last != frozen);
+
+    // Throttle output 0 failed: a full-throttle command leaves the motor stopped.
+    ActuatorOutputs u{};
+    u[0] = 1.0;
+    sim.setActuatorFailed(0, true);
+    sim.setActuatorOutputs(u);
+    for (int i = 0; i < 500; ++i) sim.advance();
+    CHECK(sim.vehicle().actuatorStates()[3] < 1e-4);  // trim throttle decays through the 40 ms servo lag
+    sim.setActuatorFailed(0, false);
+    sim.setActuatorOutputs(u);
+    for (int i = 0; i < 500; ++i) sim.advance();
+    CHECK(sim.vehicle().actuatorStates()[3] > 0.99);
+}

@@ -6,16 +6,28 @@ in PX4 time (lockstep: PX4 time = simulation time + 1 s, see Px4Bridge::kTimeOff
 
   quad:  arm, take off to 5 m, hold 60 s, 4-waypoint mission (20 m square), return and land
   plane: arm, take off, 4-waypoint mission (400 m square), return and loiter above home
+
+With --scenario FILE (Config/scenarios/*.json), faults are injected into the simulator at times
+relative to the phases above, through the host's command port (the instructor-station channel), and
+the flight ends when the scenario says so. The criteria are scored by Tools/analyze_scenario.py.
 """
 import argparse
 import json
 import math
+import socket
+import struct
 import sys
 import time
 
 from pymavlink import mavutil
 
 PX4_TIME_OFFSET = 1.0
+
+# PX4Link/include/px4link/ig_protocol.hpp
+COMMAND_MAGIC = 0x43495350
+COMMAND_VERSION = 1
+COMMANDS = {"gnss_off": 3, "gnss_on": 4, "wind": 5, "gnss_jump": 6, "actuator_fail": 7, "pitot_block": 8,
+            "mag_offset": 9, "turbulence": 10, "baro_offset": 11}
 
 
 class Flight:
@@ -33,6 +45,22 @@ class Flight:
         self.mission_seq = -1
         self.prearm_ok = False
         self.last_hb = 0.0
+        self.texts = []
+        self.faults = []          # pending scenario faults
+        self.end_rule = None      # {"at": event, "delay": s}
+        self.cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.cmd_seq = 0
+
+    def send_fault(self, f):
+        args = (list(f.get("args", [])) + [0.0] * 4)[:4]
+        self.cmd_seq += 1
+        pkt = struct.pack("<IHHII4d", COMMAND_MAGIC, COMMAND_VERSION, 0, COMMANDS[f["command"]], self.cmd_seq, *args)
+        self.cmd_sock.sendto(pkt, ("127.0.0.1", 5601))
+        self.mark("fault:" + f["name"])
+
+    def scenario_done(self):
+        r = self.end_rule
+        return bool(r) and r["at"] in self.events and self.sim_time() >= self.events[r["at"]] + r["delay"]
 
     def pump(self, timeout=0.1):
         # Behave like a ground station: PX4 requires a GCS heartbeat when NAV_DLL_ACT is set.
@@ -48,6 +76,7 @@ class Flight:
                 self.armed = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
             elif t == "STATUSTEXT":
                 text = msg.text
+                self.texts.append((round(self.sim_time(), 3), msg.severity, text))
                 if "Ready for takeoff" in text:
                     self.prearm_ok = True
                 if msg.severity <= mavutil.mavlink.MAV_SEVERITY_WARNING:
@@ -66,6 +95,10 @@ class Flight:
             elif t == "MISSION_CURRENT":
                 self.mission_seq = msg.seq
             msg = self.m.recv_match(blocking=False)
+        for f in self.faults:
+            if not f.get("sent") and f["at"] in self.events and self.sim_time() >= self.events[f["at"]] + f.get("delay", 0.0):
+                f["sent"] = True
+                self.send_fault(f)
 
     def sim_time(self):
         return self.boot_s - PX4_TIME_OFFSET
@@ -142,9 +175,20 @@ def main():
     ap.add_argument("--pre-arm-wait", type=float, default=None,
                     help="seconds of sim time on the ground before arming (plane default 60, see FA-SIM-002)")
     ap.add_argument("--timeout-scale", type=float, default=1.0, help="multiply wall-clock timeouts (slow speed factors)")
+    ap.add_argument("--scenario", default=None, help="Config/scenarios/*.json: faults and end of flight")
     a = ap.parse_args()
     f = Flight(a.url, a.timeout_scale)
     result = {"vehicle": a.vehicle, "ok": False}
+    scenario = None
+    if a.scenario:
+        with open(a.scenario) as fp:
+            scenario = json.load(fp)
+        f.faults = [dict(x) for x in scenario.get("faults", [])]
+        f.end_rule = scenario.get("end")
+        result["scenario"] = scenario.get("id")
+        if "hover_s" in scenario:
+            a.hover = float(scenario["hover_s"])
+    end = lambda: f.scenario_done()  # noqa: E731
     try:
         f.wait(lambda: f.m.target_system != 0, 120, "PX4 heartbeat")
         f.m.wait_heartbeat(timeout=30)
@@ -173,7 +217,10 @@ def main():
             f.wait(lambda: f.rel_alt > 4.8, 120, "takeoff altitude")
             f.sleep_sim(5.0)  # let the takeoff transient settle
             f.mark("hover_start")
-            f.sleep_sim(a.hover)
+            start = f.sim_time()
+            f.wait(lambda: f.sim_time() - start >= a.hover or end(), a.hover * 5 + 60, "hover")
+            if end():
+                raise StopIteration
             f.mark("hover_end")
             items = []
             for n, e in [(20, 0), (20, 20), (0, 20), (0, 0)]:
@@ -194,20 +241,31 @@ def main():
             raise RuntimeError("mission start refused")
         f.mark("mission_start")
         if a.vehicle == "quad":
-            f.wait(lambda: not f.armed and f.landed_state == mavutil.mavlink.MAV_LANDED_STATE_ON_GROUND, 400,
+            f.wait(lambda: (not f.armed and f.landed_state == mavutil.mavlink.MAV_LANDED_STATE_ON_GROUND) or end(), 400,
                    "landing and disarm")
+            if end():
+                raise StopIteration
             f.mark("landed")
         else:
-            f.wait(lambda: f.mission_seq >= 4, 600, "mission completion (loiter item reached)")
+            f.wait(lambda: f.mission_seq >= 4 or end(), 600, "mission completion (loiter item reached)")
+            if end():
+                raise StopIteration
             f.mark("loiter_started")
-            f.sleep_sim(60.0)
+            start = f.sim_time()
+            f.wait(lambda: f.sim_time() - start >= 60.0 or end(), 400, "loiter")
+            if end():
+                raise StopIteration
             f.mark("loiter_home")
+        result["ok"] = True
+    except StopIteration:  # the scenario ended the flight (its criteria decide)
+        f.mark("scenario_end")
         result["ok"] = True
     except Exception as exc:  # report, never hide
         result["error"] = str(exc)
         print(f"[test] FAILED: {exc}", flush=True)
     result["events"] = f.events
     result["warnings"] = f.warnings
+    result["texts"] = f.texts
     with open(a.out, "w") as fp:
         json.dump(result, fp, indent=2)
     return 0 if result["ok"] else 1

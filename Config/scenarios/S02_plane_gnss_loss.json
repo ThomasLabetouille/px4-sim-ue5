@@ -1,0 +1,54 @@
+{
+  "id": "S02_plane_gnss_loss",
+  "vehicle": "plane",
+  "title": "Avion : perte du GNSS 60 s en mission",
+  "faults": [
+    {
+      "name": "gnss_off",
+      "command": "gnss_off",
+      "at": "mission_start",
+      "delay": 30
+    },
+    {
+      "name": "gnss_on",
+      "command": "gnss_on",
+      "at": "mission_start",
+      "delay": 90
+    }
+  ],
+  "end": {
+    "at": "mission_start",
+    "delay": 130
+  },
+  "criteria": [
+    {
+      "type": "px4_text",
+      "pattern": "(?i)gps|gnss|position|navigation|failsafe",
+      "after": "fault:gnss_off",
+      "within_s": 15
+    },
+    {
+      "type": "min_alt",
+      "min": 15.0,
+      "from": "fault:gnss_off",
+      "to": "end"
+    },
+    {
+      "type": "min_va",
+      "min": 12.0,
+      "from": "fault:gnss_off",
+      "to": "end"
+    },
+    {
+      "type": "navest_vs_sigma",
+      "at": "fault:gnss_on",
+      "k": 3.0
+    }
+  ],
+  "info": [
+    {
+      "type": "nav_errors",
+      "at": "fault:gnss_on"
+    }
+  ]
+}

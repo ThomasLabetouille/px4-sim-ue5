@@ -1,0 +1,46 @@
+{
+  "id": "S07_plane_wind_turbulence",
+  "vehicle": "plane",
+  "title": "Avion : vent d'ouest 6 m/s et turbulence pendant toute la mission",
+  "faults": [
+    {
+      "name": "wind",
+      "command": "wind",
+      "args": [
+        0,
+        6,
+        0
+      ],
+      "at": "airborne",
+      "delay": 0
+    },
+    {
+      "name": "turbulence",
+      "command": "turbulence",
+      "args": [
+        1.5,
+        1.5,
+        0.75
+      ],
+      "at": "airborne",
+      "delay": 0
+    }
+  ],
+  "criteria": [
+    {
+      "type": "mission_complete"
+    },
+    {
+      "type": "min_va",
+      "min": 12.0,
+      "from": "airborne",
+      "to": "end"
+    },
+    {
+      "type": "min_alt",
+      "min": 15.0,
+      "from": "mission_start",
+      "to": "end"
+    }
+  ]
+}

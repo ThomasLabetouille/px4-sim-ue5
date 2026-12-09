@@ -49,6 +49,10 @@ void Simulator::reset(uint64_t seed) {
     baro_drift_ = 0.0;
     gnss_queue_.clear();
     gnss_enabled_ = true;
+    gnss_offset_ = mag_offset_ = Vec3{};
+    pitot_blocked_ = pitot_frozen_valid_ = false;
+    pitot_frozen_pa_ = baro_offset_ = 0.0;
+    failed_outputs_ = 0;
     last_frame_us_ = ~0ULL;
     vehicle_->resetActuators();
     initState();
@@ -145,10 +149,10 @@ SensorFrame Simulator::makeFrame(bool mag, bool baro, bool airspeed, bool gnss) 
     f.gyro = state_.omega_b + gyro_bias_ + gaussVec(rng_imu_) * (sc.imu.gyro_noise_density / std::sqrt(dt) * k);
 
     const Environment env = environment();
-    if (mag) f.mag = state_.q_nb.rotateInverse(sc.mag.field_ned) + gaussVec(rng_mag_) * (sc.mag.noise * k);
+    if (mag) f.mag = state_.q_nb.rotateInverse(sc.mag.field_ned) + gaussVec(rng_mag_) * (sc.mag.noise * k) + mag_offset_;
     if (baro) {
         if (sc.correlated_errors) baro_drift_ += sc.baro.drift_pa_per_s * sc.baro_period_us * 1e-6;
-        const double p = env.pressure + baro_drift_ + rng_baro_.gaussian() * sc.baro.noise_pa * k;
+        const double p = env.pressure + baro_drift_ + baro_offset_ + rng_baro_.gaussian() * sc.baro.noise_pa * k;
         f.baro_pressure_pa = p;
         f.baro_altitude_m = pressureAltitude(p);
         f.temperature_c = env.temperature - 273.15;
@@ -156,7 +160,12 @@ SensorFrame Simulator::makeFrame(bool mag, bool baro, bool airspeed, bool gnss) 
     if (airspeed) {
         const Vec3 v_air_b = state_.q_nb.rotateInverse(state_.vel_ned - env.wind_ned);
         const double u = std::max(0.0, v_air_b.x);
-        f.diff_pressure_pa = 0.5 * env.density * u * u * sc.airspeed.scale + rng_air_.gaussian() * sc.airspeed.noise_pa * k;
+        const double dp = 0.5 * env.density * u * u * sc.airspeed.scale + rng_air_.gaussian() * sc.airspeed.noise_pa * k;
+        if (pitot_blocked_ && !pitot_frozen_valid_) {
+            pitot_frozen_pa_ = dp;
+            pitot_frozen_valid_ = true;
+        }
+        f.diff_pressure_pa = pitot_blocked_ ? pitot_frozen_pa_ : dp;
     }
     if (gnss) {
         const auto& g = sc.gnss;
@@ -167,7 +176,7 @@ SensorFrame Simulator::makeFrame(bool mag, bool baro, bool airspeed, bool gnss) 
         gnss_gm_ = {a * gnss_gm_.x + g.gm_sigma_h * sh * n.x, a * gnss_gm_.y + g.gm_sigma_h * sh * n.y,
                     a * gnss_gm_.z + g.gm_sigma_v * sh * n.z};
         const Vec3 w = gaussVec(rng_gnss_);
-        const Vec3 pos = state_.pos_ned + gnss_gm_ + Vec3{w.x * g.white_noise_h, w.y * g.white_noise_h, w.z * g.white_noise_v} * k;
+        const Vec3 pos = state_.pos_ned + gnss_gm_ + gnss_offset_ + Vec3{w.x * g.white_noise_h, w.y * g.white_noise_h, w.z * g.white_noise_v} * k;
         const Vec3 vel = state_.vel_ned + gaussVec(rng_gnss_) * (g.vel_noise * k);
         if (gnss_enabled_) gnss_queue_.push_back({t_us_, frames::nedToLla(pos, cfg_.home), vel, g.eph, g.epv});
     }

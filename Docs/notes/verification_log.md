@@ -75,3 +75,11 @@ Voir `Docs/qtg/README.md`. Tolérances commitées avant la comparaison (commit `
 ## 2026-12-09 — Drapeau de convergence de la montée plein gaz
 
 Le test de fumée de `simcore_qtg` en CI a montré une montée plein gaz déclarée « non convergée » alors que son résultat était juste : la bisection marquait l'échec dès qu'un essai trop raide ne convergeait pas, ce qui est attendu. La convergence est maintenant celle du trim final. La campagne relancée donne les mêmes verdicts (QTG-02 échouait sur l'écart, pas sur ce drapeau).
+
+## 2026-12-09 — Scénarios : deux attendus faux
+
+S02 et S08 échouent (voir `notes/fault_scenarios.md`). S02 : j'attendais de PX4 un message de perte du GNSS sur l'avion, il n'en émet pas et poursuit sa mission à l'estime. S08 : le plancher d'altitude mesurait l'erreur verticale du GNSS, pas la perturbation magnétique. Critères conservés et écarts consignés ; correction de S08 par vol jumeau à faire.
+
+## 2026-12-09 — Test d'actionneur en panne
+
+Premier lancement de SIM-FLT-002 : gaz résiduel de 2,9e-6 au lieu de < 1e-6 après 0,5 s. Le servo a une constante de temps de 40 ms ; partant du gaz de trim (0,77), il reste 0,77·e^(−12,5). Seuil du test corrigé à 1e-4, sans changement du code testé.

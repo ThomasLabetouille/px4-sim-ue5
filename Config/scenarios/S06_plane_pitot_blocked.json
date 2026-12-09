@@ -1,0 +1,40 @@
+{
+  "id": "S06_plane_pitot_blocked",
+  "vehicle": "plane",
+  "title": "Avion : tube de Pitot bouché (lecture figée)",
+  "faults": [
+    {
+      "name": "pitot_block",
+      "command": "pitot_block",
+      "args": [
+        1
+      ],
+      "at": "mission_start",
+      "delay": 20
+    }
+  ],
+  "end": {
+    "at": "mission_start",
+    "delay": 100
+  },
+  "criteria": [
+    {
+      "type": "px4_text",
+      "pattern": "(?i)airspeed",
+      "after": "fault:pitot_block",
+      "within_s": 30
+    },
+    {
+      "type": "min_alt",
+      "min": 15.0,
+      "from": "fault:pitot_block",
+      "to": "end"
+    },
+    {
+      "type": "min_va",
+      "min": 12.0,
+      "from": "fault:pitot_block",
+      "to": "end"
+    }
+  ]
+}

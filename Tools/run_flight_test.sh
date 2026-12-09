@@ -18,7 +18,7 @@ HOST=$!
 sleep 1
 PX4_SIM_SPEED_FACTOR="$SPEED" bash "$ROOT/Tools/run_px4_sitl.sh" "$AIRFRAME" > "$LOGS/px4.log" 2>&1 &
 PX4=$!
-python3 "$ROOT/Tools/px4_flight_test.py" --vehicle "$VEH" --out "$LOGS/events.json" \
+python3 "$ROOT/Tools/px4_flight_test.py" --vehicle "$VEH" --out "$LOGS/events.json" ${SCENARIO:+--scenario "$SCENARIO"} \
     --timeout-scale "$(python3 -c "print(max(1.0, 1.0/$SPEED))")" > "$LOGS/test.log" 2>&1
 STATUS=$?
 kill $HOST $PX4 2>/dev/null; sleep 1; kill -9 $HOST $PX4 2>/dev/null

@@ -1,0 +1,34 @@
+{
+  "id": "S04_quad_motor_failure",
+  "vehicle": "quad",
+  "title": "Quadrirotor : panne du moteur 1 en stationnaire",
+  "hover_s": 60,
+  "faults": [
+    {
+      "name": "motor_fail",
+      "command": "actuator_fail",
+      "args": [
+        0,
+        1
+      ],
+      "at": "hover_start",
+      "delay": 10
+    }
+  ],
+  "end": {
+    "at": "hover_start",
+    "delay": 25
+  },
+  "criteria": [
+    {
+      "type": "px4_failure_flag",
+      "after": "fault:motor_fail",
+      "within_s": 2.0
+    }
+  ],
+  "info": [
+    {
+      "type": "impact_speed"
+    }
+  ]
+}

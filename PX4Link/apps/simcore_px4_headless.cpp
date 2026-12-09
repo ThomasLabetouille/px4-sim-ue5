@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     std::ofstream log;
     if (!opt.log.empty()) {
         log.open(opt.log);
-        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss,gnss_err_n,gnss_err_e,gnss_err_d,nav_valid,nav_t,nav_pn,nav_pe,nav_pd,nav_sn,nav_se,nav_sd,nav_bn,nav_be,nav_bd\n";
+        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss,gnss_err_n,gnss_err_e,gnss_err_d,nav_valid,nav_t,nav_pn,nav_pe,nav_pd,nav_sn,nav_se,nav_sd,nav_bn,nav_be,nav_bd,va\n";
         log.precision(9);
         // Run metadata next to the log, for the analysis scripts: they must know the true home and the
         // sensor mode to tell estimation errors from control errors.
@@ -237,6 +237,15 @@ int main(int argc, char** argv) {
                 case ig::Command::GnssOff: sim.setGnssEnabled(false); break;
                 case ig::Command::GnssOn: sim.setGnssEnabled(true); break;
                 case ig::Command::SetWind: sim.setWindSteady({c.args[0], c.args[1], c.args[2]}); break;
+                case ig::Command::GnssJump: sim.setGnssOffset({c.args[0], c.args[1], c.args[2]}); break;
+                case ig::Command::ActuatorFail:
+                    sim.setActuatorFailed(static_cast<unsigned>(c.args[0]), c.args[1] != 0.0);
+                    sim.setActuatorOutputs(bridge.outputs());
+                    break;
+                case ig::Command::PitotBlock: sim.setPitotBlocked(c.args[0] != 0.0); break;
+                case ig::Command::MagOffset: sim.setMagOffset({c.args[0], c.args[1], c.args[2]}); break;
+                case ig::Command::Turbulence: sim.setTurbulence({c.args[0], c.args[1], c.args[2]}); break;
+                case ig::Command::BaroOffset: sim.setBaroOffset(c.args[0]); break;
             }
             std::cout << "[host] instructor command " << c.command << " at t=" << sec(sim.timeUs()) << " s" << std::endl;
         }
@@ -297,13 +306,14 @@ int main(int argc, char** argv) {
                 // frame, anchored on its first GNSS fix.
                 const Vec3 pn = frames::llaToNed(frames::nedToLla(o.pos_ned, o.origin), cfg.home);
                 log << ",1," << sec(o.time_us) << ',' << pn.x << ',' << pn.y << ',' << pn.z << ',' << o.pos_sigma.x << ',' << o.pos_sigma.y << ','
-                    << o.pos_sigma.z << ',' << o.gnss_bias.x << ',' << o.gnss_bias.y << ',' << o.gnss_bias.z << '\n';
+                    << o.pos_sigma.z << ',' << o.gnss_bias.x << ',' << o.gnss_bias.y << ',' << o.gnss_bias.z;
             } else {
-                log << ",0,0,0,0,0,0,0,0,0,0,0\n";
+                log << ",0,0,0,0,0,0,0,0,0,0,0";
             }
 #else
-            log << ",0,0,0,0,0,0,0,0,0,0,0\n";
+            log << ",0,0,0,0,0,0,0,0,0,0,0";
 #endif
+            log << ',' << (s.vel_ned - sim.environment().wind_ned).norm() << '\n';  // true airspeed, scenario criteria
         }
 
         if (opt.duration > 0.0 && sec(t) >= opt.duration) break;

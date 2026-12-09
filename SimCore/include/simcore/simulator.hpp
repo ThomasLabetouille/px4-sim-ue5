@@ -100,7 +100,13 @@ public:
     ~Simulator();
 
     void reset(uint64_t seed);
-    void setActuatorOutputs(const ActuatorOutputs& u) { vehicle_->setActuatorOutputs(u); }
+    // Outputs marked failed (setActuatorFailed) are forced to zero: a stopped motor, a servo at neutral.
+    void setActuatorOutputs(const ActuatorOutputs& u) {
+        ActuatorOutputs v = u;
+        for (size_t i = 0; i < v.size(); ++i)
+            if (failed_outputs_ & (1u << i)) v[i] = 0.0;
+        vehicle_->setActuatorOutputs(v);
+    }
 
     // Sensor frame for the current time if an IMU tick is due and has not been produced yet.
     std::optional<SensorFrame> pollSensors();
@@ -122,8 +128,18 @@ public:
     // Non-gravitational specific force at the last step, body frame (what an ideal accelerometer measures).
     const Vec3& specificForce() const { return specific_force_; }
 
-    // Fault injection hooks (phase 7).
+    // Fault injection (Docs/notes/fault_scenarios.md). Every fault is reversible, and none changes a
+    // random stream: a run with a fault and the same run without it share all the noise up to the fault.
     void setGnssEnabled(bool on) { gnss_enabled_ = on; }
+    void setGnssOffset(const Vec3& ned) { gnss_offset_ = ned; }          // position jump of the receiver [m]
+    void setMagOffset(const Vec3& body_gauss) { mag_offset_ = body_gauss; }  // magnetic disturbance [G]
+    void setPitotBlocked(bool on) { pitot_blocked_ = on; pitot_frozen_valid_ = false; }  // reading frozen
+    void setBaroOffset(double pa) { baro_offset_ = pa; }
+    void setActuatorFailed(unsigned index, bool failed) {
+        if (index < 32) failed_outputs_ = failed ? (failed_outputs_ | (1u << index)) : (failed_outputs_ & ~(1u << index));
+    }
+    void setTurbulence(const Vec3& sigma) { cfg_.wind.sigma = sigma; }
+    unsigned failedOutputs() const { return failed_outputs_; }
     bool gnssEnabled() const { return gnss_enabled_; }
     // Current GNSS Gauss-Markov position error, NED [m]. Logged so that navigation errors can be
     // traced back to the error that was injected (Tools/analyze_navigation.py).
@@ -142,6 +158,10 @@ private:
     uint64_t t_us_ = 0;
     Vec3 specific_force_;
     bool gnss_enabled_ = true;
+    Vec3 gnss_offset_, mag_offset_;
+    bool pitot_blocked_ = false, pitot_frozen_valid_ = false;
+    double pitot_frozen_pa_ = 0.0, baro_offset_ = 0.0;
+    unsigned failed_outputs_ = 0;
 
     // Random streams: one per sensor and one for the wind, all derived from the seed.
     Rng rng_imu_, rng_mag_, rng_baro_, rng_air_, rng_gnss_, rng_wind_;

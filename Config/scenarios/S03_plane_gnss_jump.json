@@ -1,0 +1,54 @@
+{
+  "id": "S03_plane_gnss_jump",
+  "vehicle": "plane",
+  "title": "Avion : saut de 50 m de la position GNSS pendant 20 s",
+  "faults": [
+    {
+      "name": "jump",
+      "command": "gnss_jump",
+      "args": [
+        50,
+        0,
+        0
+      ],
+      "at": "mission_start",
+      "delay": 40
+    },
+    {
+      "name": "jump_end",
+      "command": "gnss_jump",
+      "args": [
+        0,
+        0,
+        0
+      ],
+      "at": "mission_start",
+      "delay": 60
+    }
+  ],
+  "end": {
+    "at": "mission_start",
+    "delay": 110
+  },
+  "criteria": [
+    {
+      "type": "min_alt",
+      "min": 15.0,
+      "from": "fault:jump",
+      "to": "end"
+    },
+    {
+      "type": "min_va",
+      "min": 12.0,
+      "from": "fault:jump",
+      "to": "end"
+    }
+  ],
+  "info": [
+    {
+      "type": "max_nav_errors",
+      "from": "fault:jump",
+      "to": "end"
+    }
+  ]
+}
