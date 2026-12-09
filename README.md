@@ -13,6 +13,7 @@ La physique, les capteurs et le pont MAVLink sont à moi : aucune ligne d'AirSim
 - **Quadrirotor** (paramètres de l'Iris de PX4) : PX4 décolle, tient un stationnaire à 5 m pendant 60 s, suit une mission de 4 waypoints et se pose. Avec des capteurs quasi parfaits (`--ideal`) : 1,6 cm d'écart horizontal en stationnaire, posé à 3 cm du départ.
 - **Avion** (Aerosonde, modèle de Beard & McLain, coefficients de l'université BYU) : décollage seul sur piste, montée à 60 m, carré de 400 m, cercle d'attente au-dessus du départ. Les 4 waypoints sont passés à 3,5 m près au pire.
 - **Capteurs réalistes** (bruit, biais qui dérivent, erreur GNSS corrélée) : 5 vols du quad et 2 de l'avion sur des graines différentes, toutes les exigences tenues. Le quad se pose entre 0,4 et 1,1 m de son départ.
+- **Mon estimateur de navigation en direct** : le filtre de Kalman de [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation) tourne à côté de l'EKF2 de PX4, sur les mêmes mesures, en 13 à 16 µs par échantillon IMU.
 - Tous ces vols tournent à deux fois le temps réel.
 - **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
 - **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
@@ -30,13 +31,24 @@ La même analyse a trouvé un défaut que les premiers vols laissaient passer ([
 - **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
 - **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
 
+## Mon estimateur à côté de l'EKF2
+
+`NavEst/` reprend le filtre C++ de drone-nav-estimation (état d'erreur, 20 états, sans allocation dynamique) et lui ajoute trois états de biais GNSS. Un adaptateur le fait tourner 124 ms en retard, le temps que le GNSS arrive, et ramène l'estimation au présent avec les IMU en mémoire. Il est en écoute : PX4 pilote toujours sur l'EKF2.
+
+![Erreur de position et incertitude annoncée, NavEst contre EKF2](Docs/img/nav_onboard_quad_seed2.png)
+
+Sur 5 vols du quad avec capteurs réalistes, les deux filtres se trompent autant (0,58 m RMS pour le mien, 0,64 m pour l'EKF2) : sans autre référence de position que le GNSS, aucun ne peut retirer son erreur. La différence est dans ce qu'ils annoncent. L'EKF2 annonce 0,15 m d'écart type par axe quand il se trompe de 0,5 à 1 m. Mon filtre annonce 0,35 à 0,5 m, et son erreur normalisée (erreur / écart type annoncé) vaut 0,54 et 1,27 sur les deux axes, pour 1 attendu. Le même filtre, à qui l'on fait traiter l'erreur GNSS comme un bruit blanc, se croit 8 à 9 fois plus précis qu'il ne l'est (`NavEst/tests/test_navest.cpp`).
+
+Sur l'avion, avec des capteurs quasi parfaits, mon filtre est à 8 mm de la vérité et l'EKF2 à 0,55 m, sur les mêmes mesures. Ça disculpe le simulateur : l'écart de l'EKF2 sur l'avion vient de l'EKF2. Détails : [`Docs/notes/onboard_estimator.md`](Docs/notes/onboard_estimator.md).
+
 ## Lancer
 
-Sous Linux ou WSL2, avec PX4 v1.17.0 compilé dans `~/PX4-Autopilot` (`make px4_sitl_default`) et `pymavlink` installé :
+Sous Linux ou WSL2, avec PX4 v1.17.0 compilé dans `~/PX4-Autopilot` (`make px4_sitl_default`), Eigen 3 (`libeigen3-dev`) et `pymavlink` installés :
 
 ```bash
-bash Tools/build_linux.sh                                    # SimCore, pont PX4, tests
-~/px4sim-build/SimCore/simcore_tests                         # tests unitaires (< 1 s)
+bash Tools/build_linux.sh                                    # SimCore, NavEst, pont PX4, tests
+~/px4sim-build/SimCore/simcore_tests                         # tests unitaires du simulateur (< 1 s)
+~/px4sim-build/NavEst/navest_tests                           # tests de l'estimateur (~20 s)
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 1       # vol complet du quad, rapport dans logs/
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2      # vol de l'avion à x2
 bash Tools/monte_carlo.sh quad 2 2 3 4 5 6                   # capteurs réalistes, 5 graines, résumé dans logs/montecarlo-*
@@ -60,6 +72,7 @@ QGroundControl se connecte normalement sur UDP 14550.
 ```
 SimCore/        bibliothèque C++20 sans dépendance : maths, repères, corps rigide RK4, véhicules,
                 atmosphère, capteurs, vent, trim et analyse modale. Tests dans SimCore/tests.
+NavEst/         estimateur embarqué : filtre de drone-nav-estimation (Eigen) et adaptateur temps réel
 PX4Link/        pont MAVLink en lockstep (TCP 4560), protocole host/IG, exécutable simcore_px4_headless
 Unreal/         projet UE 5.8 et plugin DroneSimIG (affichage, HUD, poste instructeur)
 Config/         véhicules en JSON (chaque valeur avec sa source) et airframes PX4 du quad et de l'Aerosonde
@@ -74,7 +87,7 @@ La séparation host / IG est décrite dans [`Docs/adr/0002-host-ig-separation.md
 
 Les exigences sont dans [`Docs/SRS.md`](Docs/SRS.md), avec leurs tolérances fixées avant les calculs (l'historique Git le montre). Chaque vol scripté produit un `report.md` qui les reprend une par une.
 
-`Tools/mutation_check.py` introduit 8 bugs volontaires dans SimCore (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
+`Tools/mutation_check.py` introduit 12 bugs volontaires dans SimCore et NavEst (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS, biais GNSS absent du modèle de mesure, horizon retardé supprimé…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
 
 Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md) et dans les fiches d'anomalie :
 
@@ -87,11 +100,11 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 
 ## Pas encore fait
 
-- Avion : 0,6 m RMS d'erreur de navigation que l'erreur GNSS injectée n'explique pas, présente aussi en capteurs `--ideal`. Pas encore analysée.
-- Mon EKF (projet [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation)) branché en direct à côté de l'EKF2.
+- Avion : 0,55 m d'erreur de l'EKF2 que ni l'erreur GNSS injectée ni le simulateur n'expliquent (mon filtre est à 8 mm sur les mêmes mesures). Cause dans l'EKF2 non cherchée.
+- Mon filtre est réglé sur le vrai modèle d'erreur du simulateur ; reste à mesurer ce que coûte un réglage faux, et à le confronter aux pannes (perte et saut de GNSS).
 - Rejeu des vols réels et comparaison sim/réel (QTG-01 à 04).
 - Scénarios de pannes en fichier, sortie DIS, géoréférencement Cesium.
-- La CI GitHub compile et teste SimCore ; le vol en boucle fermée avec PX4 n'y tourne pas encore ([`closed_loop.yml`](.github/workflows/closed_loop.yml), déclenchement manuel, jamais exécuté).
+- La CI GitHub compile et teste SimCore et NavEst ; le vol en boucle fermée avec PX4 n'y tourne pas encore ([`closed_loop.yml`](.github/workflows/closed_loop.yml), déclenchement manuel, jamais exécuté).
 
 ## Sources
 

@@ -11,6 +11,7 @@ endif()
 option(PX4SIM_WERROR "Treat warnings as errors" ON)
 option(PX4SIM_BUILD_TESTS "Build unit tests" ON)
 option(PX4SIM_BUILD_PX4LINK "Build the PX4 bridge and the headless host" ON)
+option(PX4SIM_BUILD_NAVEST "Build the onboard estimator (needs Eigen 3.3+)" ON)
 
 # Strict IEEE behaviour: no fused multiply-add contraction, so results do not depend on the
 # instruction set chosen by the compiler (see Docs/adr/0006-determinism.md).
@@ -35,6 +36,10 @@ if(PX4SIM_BUILD_TESTS)
 endif()
 
 add_subdirectory(SimCore)
+if(PX4SIM_BUILD_NAVEST)
+  find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+  add_subdirectory(NavEst)
+endif()
 if(PX4SIM_BUILD_PX4LINK)
   add_subdirectory(PX4Link)
 endif()

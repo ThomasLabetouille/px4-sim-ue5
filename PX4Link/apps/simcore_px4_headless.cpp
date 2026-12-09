@@ -27,6 +27,9 @@
 #include "px4link/px4_bridge.hpp"
 #include "simcore/fixed_wing.hpp"
 #include "simcore/simulator.hpp"
+#if PX4SIM_WITH_NAVEST
+#include "navest/nav_runner.hpp"
+#endif
 
 using namespace simcore;
 using namespace px4link;
@@ -44,6 +47,7 @@ struct Options {
     double duration = 0.0;   // s of simulated time; 0 = until Ctrl-C or PX4 disconnects
     double noise = 1.0;
     bool ideal = false;
+    bool nav = true;  // run the onboard estimator next to EKF2
     std::string log;
     uint16_t port = 4560;
     std::string ig_host = "127.0.0.1";
@@ -79,6 +83,7 @@ Options parse(int argc, char** argv) {
         else if (a == "--duration") o.duration = std::stod(next());
         else if (a == "--noise") o.noise = std::stod(next());
         else if (a == "--ideal") o.ideal = true;  // 10 % white noise, no correlated errors
+        else if (a == "--no-nav") o.nav = false;
         else if (a == "--log") o.log = next();
         else if (a == "--port") o.port = static_cast<uint16_t>(std::stoi(next()));
         else if (a == "--ig") o.ig_host = next();
@@ -93,7 +98,7 @@ Options parse(int argc, char** argv) {
             std::cout << "simcore_px4_headless --vehicle FILE [--seed N] [--speed X] [--duration S] [--noise K | --ideal]\n"
                          "  [--log FILE.csv] [--port 4560] [--ig HOST] [--ig-port 5600] [--yaw DEG]\n"
                          "  [--wind N,E,D] [--turbulence SX,SY,SZ] [--home LAT,LON,ALT]\n"
-                         "  [--gnss-off-at T] [--gnss-on-at T]\n";
+                         "  [--gnss-off-at T] [--gnss-on-at T] [--no-nav]\n";
             std::exit(0);
         } else { std::cerr << "unknown option " << a << "\n"; std::exit(2); }
     }
@@ -147,6 +152,11 @@ int main(int argc, char** argv) {
     cfg.home = {deg2rad(opt.home_lat), deg2rad(opt.home_lon), opt.home_alt};
     Simulator sim(cfg);
     const bool fixed_wing = dynamic_cast<FixedWing*>(&sim.vehicle()) != nullptr;
+#if PX4SIM_WITH_NAVEST
+    // The drone-nav-estimation filter, fed with exactly the frames PX4 receives (SIM-NAV-005).
+    navest::NavRunner nav(navest::configFor(cfg.sensors, cfg.sensors.mag, fixed_wing, true));
+    double nav_cpu_s = 0.0;
+#endif
 
     Px4Bridge bridge(sim);
     if (!bridge.listen(opt.port)) { std::cerr << "cannot listen on TCP " << opt.port << "\n"; return 1; }
@@ -166,7 +176,7 @@ int main(int argc, char** argv) {
     std::ofstream log;
     if (!opt.log.empty()) {
         log.open(opt.log);
-        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss,gnss_err_n,gnss_err_e,gnss_err_d\n";
+        log << "t,pn,pe,pd,vn,ve,vd,roll,pitch,yaw,p,q,r,armed,u0,u1,u2,u3,u4,u5,u6,u7,ekf_pn,ekf_pe,ekf_pd,ekf_valid,gnss,gnss_err_n,gnss_err_e,gnss_err_d,nav_valid,nav_t,nav_pn,nav_pe,nav_pd,nav_sn,nav_se,nav_sd,nav_bn,nav_be,nav_bd\n";
         log.precision(9);
         // Run metadata next to the log, for the analysis scripts: they must know the true home and the
         // sensor mode to tell estimation errors from control errors.
@@ -249,6 +259,13 @@ int main(int argc, char** argv) {
 
         if (auto f = sim.pollSensors()) {
             bridge.sendSensors(*f);
+#if PX4SIM_WITH_NAVEST
+            if (opt.nav) {
+                const auto c0 = std::chrono::steady_clock::now();
+                nav.push(*f);
+                nav_cpu_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            }
+#endif
             bridge.waitActuators(1000);
             sim.setActuatorOutputs(bridge.outputs());
         }
@@ -272,7 +289,21 @@ int main(int argc, char** argv) {
             log << ',' << ekf2.pos.x << ',' << ekf2.pos.y << ',' << ekf2.pos.z << ',' << (ekf2.valid ? 1 : 0) << ','
                 << (sim.gnssEnabled() ? 1 : 0);
             const Vec3& ge = sim.gnssCorrelatedError();
-            log << ',' << ge.x << ',' << ge.y << ',' << ge.z << '\n';
+            log << ',' << ge.x << ',' << ge.y << ',' << ge.z;
+#if PX4SIM_WITH_NAVEST
+            const auto o = opt.nav ? nav.output() : navest::NavOutput{};
+            if (o.valid) {
+                // Logged in the true NED frame of the run, for scoring only: the filter works in its own
+                // frame, anchored on its first GNSS fix.
+                const Vec3 pn = frames::llaToNed(frames::nedToLla(o.pos_ned, o.origin), cfg.home);
+                log << ",1," << sec(o.time_us) << ',' << pn.x << ',' << pn.y << ',' << pn.z << ',' << o.pos_sigma.x << ',' << o.pos_sigma.y << ','
+                    << o.pos_sigma.z << ',' << o.gnss_bias.x << ',' << o.gnss_bias.y << ',' << o.gnss_bias.z << '\n';
+            } else {
+                log << ",0,0,0,0,0,0,0,0,0,0,0\n";
+            }
+#else
+            log << ",0,0,0,0,0,0,0,0,0,0,0\n";
+#endif
         }
 
         if (opt.duration > 0.0 && sec(t) >= opt.duration) break;
@@ -282,6 +313,14 @@ int main(int argc, char** argv) {
         }
     }
 
+#if PX4SIM_WITH_NAVEST
+    if (opt.nav) {
+        const auto& ns = nav.stats();
+        std::cout << "[host] onboard estimator: " << ns.imu << " IMU, " << ns.gnss << " GNSS, " << ns.baro << " baro, "
+                  << ns.mag << " mag, " << ns.airspeed << " airspeed, " << ns.dropped << " dropped, "
+                  << (ns.imu ? nav_cpu_s / static_cast<double>(ns.imu) * 1e6 : 0.0) << " us per IMU sample" << std::endl;
+    }
+#endif
     const auto& st = bridge.stats();
     std::cout << "[host] stopped at t=" << sec(sim.timeUs()) << " s; sensors " << st.sensors_sent << ", gps "
               << st.gps_sent << ", actuators " << st.actuators_received << ", lockstep timeouts " << st.lockstep_timeouts

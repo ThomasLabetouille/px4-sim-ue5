@@ -39,3 +39,19 @@ Avant les vols réalistes, `analyze_navigation.py` a été lancé sur un vol `--
 ## 2026-12-08 — Latence GNSS non déclarée à PX4 (FA-SIM-004)
 
 Voir `Docs/anomalies/FA-SIM-004.md`. Trouvée sur le premier vol réaliste de l'avion ; les vols `--ideal` précédents avaient le même défaut, masqué par leurs tolérances.
+
+## 2026-12-09 — Avion d'essai au sol en boucle ouverte
+
+Premier lancement de SIM-NAV-003 : vitesse moyenne 8,4 m/s au lieu de 25 et altitude minimale nulle. L'Aerosonde partie au trim, sans autopilote, avait fini au sol (spirale instable, FA-SIM-001). Le test vole maintenant avec un stabilisateur d'essai (roulis nul, altitude constante) qui lit la vérité ; l'estimateur ne la voit jamais. Le test vérifie la vitesse et l'altitude minimale.
+
+## 2026-12-09 — Critère de retard de SIM-PX4-012 : mesurer sa précision
+
+Le vol de mise au point du quadrirotor (graine 1) a donné +20 ms pour une limite de 20 ms. À 5 m/s, 20 ms ne font que 0,1 m, sous le résidu de trajectoire de l'EKF2 (0,16 m).
+
+Premier correctif : ne juger le critère que si « résidu / vitesse » vaut au plus 10 ms. Faux : sur l'avion, 0,6 m de résidu à 25 m/s donnent 23 ms, et le critère n'était plus jugé du tout, y compris sur les journaux de FA-SIM-004 qu'il devait attraper. Le résidu de l'avion est un écart lent de l'EKF2, pas un bruit qui brouille le retard.
+
+Correctif retenu : le retard est recherché séparément sur quatre tronçons successifs du vol ; leur dispersion donne l'erreur type de la mesure, et le critère n'est jugé que si elle vaut au plus 10 ms. Rejoué sur les journaux existants : les vols d'avant FA-SIM-004 échouent (+115 ms, erreur type 2 à 3 ms ; +105 ms sur le quadrirotor, erreur type 7 ms), les vols d'après passent (0 ms sur les avions, −5 à 0 ms sur le quadrirotor, erreur type 3 à 9 ms).
+
+## 2026-12-09 — Estimation comparée à la vérité d'un autre instant
+
+Premier vol de l'avion avec NavEst : 0,10 m d'erreur RMS en capteurs `--ideal`, pour un GNSS à 1 cm près. L'estimation date du dernier échantillon IMU, la vérité de la ligne du journal, jusqu'à 4 ms plus tard. Le journal porte maintenant `nav_t`, et l'analyse interpole la vérité à cet instant.

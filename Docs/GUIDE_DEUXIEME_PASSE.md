@@ -82,6 +82,22 @@ Pièges déjà rencontrés :
 - un horodatage ULog n'est comparable au journal du host qu'après avoir retiré le décalage de 1 s du lockstep : le vérifier à chaque vol (`vehicle_local_position_groundtruth` contre `truth.csv`) plutôt que de le supposer ;
 - les valeurs numpy (`bool_`) ne passent pas dans `json.dump` : convertir.
 
+## Étape 10 — Ton estimateur en direct (NavEst)
+
+Le filtre C++ de drone-nav-estimation est copié dans `NavEst/` (ADR-0007). Dans cet ordre :
+1. copier `cpp/` et le compiler dans ce dépôt avec les mêmes options strictes (`-Wconversion -Werror`) ;
+2. ajouter les trois états de biais GNSS (port des blocs `gnss_bias` de `eskf.py`), désactivables, puis prouver qu'une fois désactivés le filtre calcule la même chose que l'original (SIM-NAV-001 : l'original, renommé `navcpp_r3`, compilé dans le test) ;
+3. écrire l'adaptateur `NavRunner` : tampons circulaires de taille fixe, horizon retardé de 124 ms, prédicteur de sortie ; vérifier l'absence d'allocation (SIM-NAV-002) ;
+4. les tests en boucle ouverte avec SimCore seul (SIM-NAV-003 et 004), **en fixant les seuils avant le premier lancement** ; chaque test doit aussi montrer qu'il voit le défaut qu'il garde (fusion à réception, biais non modélisé) ;
+5. le brancher dans l'hôte, journaliser `nav_*` avec l'instant de l'estimation (`nav_t`), et comparer à l'EKF2 en Monte Carlo (SIM-NAV-005 et 006).
+
+À savoir expliquer : pourquoi des états de biais GNSS ne rendent pas la position plus juste mais rendent l'incertitude honnête ; ce qu'est une erreur normalisée (e / σ) et pourquoi elle doit valoir 1 ; horizon retardé contre fusion à réception ; pourquoi l'avion de test d'un essai en boucle ouverte a besoin d'un stabilisateur (spirale instable, FA-SIM-001).
+
+Pièges déjà rencontrés :
+- l'Aerosonde laissée à elle-même au trim finit au sol en moins de deux minutes : un stabilisateur de test, volant sur la vérité, est nécessaire pour un essai en boucle ouverte ;
+- comparer l'estimation à la vérité du même instant : l'estimation date du dernier échantillon IMU, jusqu'à 4 ms avant la ligne du journal (7,5 cm à 25 m/s) ;
+- un critère de retard n'a de sens que si la mesure le résout : à 5 m/s, un résidu de 0,16 m brouille le retard de 30 ms.
+
 ## Suite
 
-Les phases suivantes du plan (EKF en direct, rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.
+Les phases suivantes du plan (rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.

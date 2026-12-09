@@ -109,6 +109,7 @@ def main():
     for c in checks:
         verdict = "info" if c.get("info") else ("PASS" if c["pass"] else "FAIL")
         lines.append(f"| {c['id']} | {verdict} | {c['measured']} | {c['limit']} |")
+    ob = nav_metrics.get("onboard")
     hv = nav_metrics.get("hover") or nav_metrics.get("mission")
     if hv:
         phase = "le stationnaire" if "hover" in nav_metrics else "la mission"
@@ -118,6 +119,14 @@ def main():
                   f"- résidu (navigation − GNSS injectée) : RMS {hv['residual_h_rms']:.3f} m ; retard de l'EKF2 sur l'erreur injectée {hv['nav_lag_s']:.2f} s (corrélation {hv['nav_lag_corr']:.2f})",
                   f"- vertical : erreur de navigation RMS {hv['nav_v_rms']:.3f} m, corrélation avec l'erreur GNSS verticale {hv['corr_nav_gnss_d']:.2f}, résidu RMS {hv['residual_v_rms']:.3f} m",
                   f"- cohérence EKF2 : {100 * hv['frac_within_eph']:.0f} % des échantillons dans eph, {100 * hv['frac_within_2eph']:.0f} % dans 2·eph (eph moyen {hv['eph_mean']:.2f} m)"]
+    if ob:
+        lines += ["", "Estimateur embarqué (NavEst) contre EKF2, de l'armement à la fin du vol :", "",
+                  "| | NavEst | EKF2 |", "| --- | --- | --- |",
+                  f"| erreur horizontale RMS | {ob['err_h_rms']:.3f} m | {ob.get('ekf2_err_h_rms', float('nan')):.3f} m |",
+                  f"| échantillons dans eph (attendu 63 %) | {100 * ob['frac_within_eph']:.0f} % | {100 * ob.get('ekf2_frac_within_eph', float('nan')):.0f} % |",
+                  f"| échantillons dans 2·eph (attendu 98 %) | {100 * ob['frac_within_2eph']:.0f} % | {100 * ob.get('ekf2_frac_within_2eph', float('nan')):.0f} % |",
+                  f"| erreur normalisée RMS nord / est (attendu 1) | {ob['nees_rms_n']:.2f} / {ob['nees_rms_e']:.2f} | — |",
+                  f"| eph moyen | {ob['eph_mean']:.2f} m | — |"]
     open(os.path.join(d, "report.md"), "w").write("\n".join(lines) + "\n")
     print("\n".join(lines))
     return 0 if ok else 1

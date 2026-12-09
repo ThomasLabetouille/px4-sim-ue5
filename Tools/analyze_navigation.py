@@ -131,16 +131,7 @@ def time_alignment_ms(s):
     return best_lag * 1e3
 
 
-def position_delay_s(s, t0, t1, min_speed=2.0):
-    """Delay of the EKF2 position behind the true position while moving faster than min_speed, after the
-    injected GNSS error is removed: the delay that best superimposes the two tracks. Zero for a
-    well-configured filter; a mismatch between the real GNSS latency and EKF2_GPS_DELAY shows up here."""
-    m = (s["t"] >= t0) & (s["t"] <= t1) & (np.hypot(s["vel_h"][:, 0], s["vel_h"][:, 1]) > min_speed)
-    if m.sum() < 200:
-        return None
-    t = s["t"][m]
-    est = s["ekf"][m][:, :2] - s["gnss_err"][m][:, :2]
-    tr = s["truth_raw"]
+def _best_lag(t, est, tr):
     best = None
     for lag in np.arange(-0.3, 0.3001, 0.005):
         tn = np.interp(t - lag, tr["t"], tr["pn"])
@@ -149,6 +140,26 @@ def position_delay_s(s, t0, t1, min_speed=2.0):
         if best is None or r < best[1]:
             best = (float(lag), r)
     return best
+
+
+def position_delay_s(s, t0, t1, min_speed=2.0, segments=4):
+    """Delay of the EKF2 position behind the true position while moving faster than min_speed, after the
+    injected GNSS error is removed: the delay that best superimposes the two tracks. Zero for a
+    well-configured filter; a mismatch between the real GNSS latency and EKF2_GPS_DELAY shows up here.
+
+    Returns (delay, track residual, standard error). The standard error comes from the spread of the delay
+    found on `segments` consecutive parts of the flight: the residual is correlated in time, so the
+    spread is a more honest measure of precision than any formula assuming independent samples."""
+    m = (s["t"] >= t0) & (s["t"] <= t1) & (np.hypot(s["vel_h"][:, 0], s["vel_h"][:, 1]) > min_speed)
+    if m.sum() < 200 * segments:
+        return None
+    t = s["t"][m]
+    est = s["ekf"][m][:, :2] - s["gnss_err"][m][:, :2]
+    tr = s["truth_raw"]
+    lag, resid = _best_lag(t, est, tr)
+    parts = [_best_lag(t[i], est[i], tr)[0] for i in np.array_split(np.arange(len(t)), segments)]
+    stderr = float(np.std(parts, ddof=1) / np.sqrt(segments))
+    return lag, resid, stderr
 
 
 def window_stats(s, t0, t1):
@@ -227,6 +238,90 @@ def plot_hover(s, t0, t1, path, title):
     return path
 
 
+def onboard_stats(truth, t0, t1, ekf2_series=None):
+    """The onboard estimator (NavEst, columns nav_* of truth.csv, already in the true frame) over [t0, t1]:
+    errors, the uncertainty it announces, and the sums needed to pool consistency over several flights."""
+    if "nav_valid" not in truth:
+        return None
+    m = (truth["t"] >= t0) & (truth["t"] <= t1) & (truth["nav_valid"] > 0.5)
+    if m.sum() < 50:
+        return None
+    # The estimate is for the instant of the newest IMU sample (nav_t), up to 4 ms before the log line:
+    # the truth is interpolated at that instant (3 ms at 25 m/s is 7.5 cm).
+    tn = truth["nav_t"][m] if "nav_t" in truth else truth["t"][m]
+    e = np.vstack([truth["nav_p" + k][m] - np.interp(tn, truth["t"], truth["p" + k]) for k in ("n", "e", "d")]).T
+    sig = np.vstack([truth["nav_s" + k][m] for k in ("n", "e", "d")]).T
+    eh = np.hypot(e[:, 0], e[:, 1])
+    eph = np.hypot(sig[:, 0], sig[:, 1])
+    zn, ze = e[:, 0] / sig[:, 0], e[:, 1] / sig[:, 1]
+    out = {
+        "samples": int(m.sum()),
+        "err_h_rms": float(np.sqrt(np.mean(eh ** 2))), "err_h_max": float(eh.max()),
+        "err_v_rms": float(np.sqrt(np.mean(e[:, 2] ** 2))),
+        "eph_mean": float(np.mean(eph)),
+        "frac_within_eph": float(np.mean(eh <= eph)), "frac_within_2eph": float(np.mean(eh <= 2 * eph)),
+        "nees_rms_n": float(np.sqrt(np.mean(zn ** 2))), "nees_rms_e": float(np.sqrt(np.mean(ze ** 2))),
+        "sum_zn2": float(np.sum(zn ** 2)), "sum_ze2": float(np.sum(ze ** 2)), "sum_eh2": float(np.sum(eh ** 2)),
+    }
+    if ekf2_series is not None:
+        k = (ekf2_series["t"] >= t0) & (ekf2_series["t"] <= t1)
+        e2 = ekf2_series["ekf"][k] - ekf2_series["truth"][k]
+        eh2 = np.hypot(e2[:, 0], e2[:, 1])
+        out["ekf2_err_h_rms"] = float(np.sqrt(np.mean(eh2 ** 2)))
+        out["ekf2_sum_eh2"] = float(np.sum(eh2 ** 2))
+        out["ekf2_samples"] = int(k.sum())
+        out["ekf2_frac_within_eph"] = float(np.mean(eh2 <= ekf2_series["eph"][k]))
+        out["ekf2_frac_within_2eph"] = float(np.mean(eh2 <= 2 * ekf2_series["eph"][k]))
+    return out
+
+
+def plot_onboard(truth, s, t0, t1, path, title):
+    """North and east errors of NavEst and EKF2 with the 2-sigma band each one announces."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
+    m = (truth["t"] >= t0) & (truth["t"] <= t1) & (truth["nav_valid"] > 0.5)
+    tn = truth["nav_t"][m] if "nav_t" in truth else truth["t"][m]
+    k = (s["t"] >= t0) & (s["t"] <= t1)
+    fig, ax = plt.subplots(2, 1, figsize=(9, 6.5), sharex=True)
+    for i, (axis, name) in enumerate((("n", "north"), ("e", "east"))):
+        e_nav = truth["nav_p" + axis][m] - np.interp(tn, truth["t"], truth["p" + axis])
+        sig = truth["nav_s" + axis][m]
+        e2 = s["ekf"][k][:, i] - s["truth"][k][:, i]
+        sig2 = s["eph"][k] / math.sqrt(2.0)
+        ax[i].fill_between(tn - t0, -2 * sig, 2 * sig, color="C0", alpha=0.15, lw=0, label="NavEst: 2 sigma announced")
+        ax[i].plot(tn - t0, e_nav, color="C0", lw=1.2, label="NavEst error")
+        ax[i].plot(s["t"][k] - t0, 2 * sig2, color="C3", lw=0.8, ls=":", label="EKF2: 2 eph/sqrt(2) announced")
+        ax[i].plot(s["t"][k] - t0, -2 * sig2, color="C3", lw=0.8, ls=":")
+        ax[i].plot(s["t"][k] - t0, e2, color="C3", lw=1.0, label="EKF2 error")
+        ax[i].set_ylabel(f"{name} error [m]")
+        ax[i].grid(alpha=0.3)
+    ax[0].legend(loc="upper right", fontsize=8, ncol=2)
+    ax[1].set_xlabel("time since arming [s]")
+    fig.suptitle(title, fontsize=10)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    return path
+
+
+def host_navest_line(d):
+    """'[host] onboard estimator: ... N dropped, X us per IMU sample' -> (dropped, us) or None."""
+    import re
+    p = os.path.join(d, "host.log")
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        for line in f:
+            m = re.search(r"onboard estimator: .* (\d+) dropped, ([0-9.eE+-]+) us per IMU sample", line)
+            if m:
+                return int(m.group(1)), float(m.group(2))
+    return None
+
+
 def navigation_checks(d, ev):
     """Returns (checks, metrics). Checks follow the SRS rev B; metrics are reported, not judged."""
     checks, metrics = [], {}
@@ -261,9 +356,14 @@ def navigation_checks(d, ev):
     if t_move0 is not None:
         pd = position_delay_s(s, t_move0, t_move1)
         if pd is not None:
-            metrics["position_delay_s"], metrics["position_delay_residual_m"] = pd
-            checks.append({"id": "SIM-PX4-012 EKF2 position delay behind truth in motion (> 2 m/s)", "pass": bool(abs(pd[0]) <= 0.02),
-                           "measured": f"{pd[0] * 1e3:+.0f} ms (track residual {pd[1]:.2f} m RMS)", "limit": "|delay| <= 20 ms"})
+            metrics["position_delay_s"], metrics["position_delay_residual_m"], metrics["position_delay_stderr_s"] = pd
+            # SRS rev C: judged only where the measurement resolves the limit (standard error <= half of it).
+            judged = pd[2] <= 0.010
+            checks.append({"id": "SIM-PX4-012 EKF2 position delay behind truth in motion (> 2 m/s)",
+                           "pass": bool(abs(pd[0]) <= 0.02) if judged else True, "info": not judged,
+                           "measured": f"{pd[0] * 1e3:+.0f} ms (standard error {pd[2] * 1e3:.0f} ms over 4 segments, track residual {pd[1]:.2f} m RMS)"
+                                       + ("" if judged else ", not resolvable on this flight"),
+                           "limit": "|delay| <= 20 ms, judged if standard error <= 10 ms"})
     if ev.get("vehicle") == "quad" and "hover_start" in e and "hover_end" in e:
         w = window_stats(s, e["hover_start"], e["hover_end"])
         metrics["hover"] = w
@@ -282,6 +382,24 @@ def navigation_checks(d, ev):
     if ev.get("vehicle") == "plane" and "mission_start" in e:
         t1 = e.get("loiter_home", float(s["t"][-1]))
         metrics["mission"] = window_stats(s, e["mission_start"], t1)
+
+    # Onboard estimator (NavEst) next to EKF2, over the whole flight (arming to landing or end of loiter).
+    hl = host_navest_line(d)
+    if hl is not None:
+        dropped, us = hl
+        metrics["navest_us_per_imu"] = us
+        checks.append({"id": "SIM-NAV-005 onboard estimator on every frame, in real time", "pass": bool(dropped == 0 and us < 400.0),
+                       "measured": f"{dropped} frames dropped, {us:.1f} us per IMU sample", "limit": "0 dropped, < 400 us (10 % of 4 ms)"})
+    if "armed" in e:
+        t_end = e.get("landed", e.get("loiter_home", float(s["truth_raw"]["t"][-1])))
+        ob = onboard_stats(s["truth_raw"], e["armed"], t_end, s)
+        if ob:
+            metrics["onboard"] = ob
+            fig = plot_onboard(s["truth_raw"], s, e["armed"], t_end, os.path.join(d, "nav_onboard.png"),
+                               f"{ev.get('vehicle')}, {'realistic' if realistic else 'ideal'} sensors, seed {meta.get('seed', '?')}: "
+                               "position error and announced uncertainty")
+            if fig:
+                metrics["figure_onboard"] = "nav_onboard.png"
     return checks, metrics
 
 

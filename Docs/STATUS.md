@@ -1,6 +1,6 @@
-# État de vérification — 8 décembre 2026
+# État de vérification — 9 décembre 2026
 
-Exigences de [`SRS.md`](SRS.md) rév. B. Tests unitaires : `simcore_tests`, 28 cas. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
+Exigences de [`SRS.md`](SRS.md) rév. C. Tests unitaires : `simcore_tests` (28 cas), `navest_tests` (3 cas), `navest_alloc_test`. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
 | Exigence | Verdict | Mesuré | Preuve |
 | --- | --- | --- | --- |
@@ -28,20 +28,26 @@ Exigences de [`SRS.md`](SRS.md) rév. B. Tests unitaires : `simcore_tests`, 28 c
 | SIM-PX4-001 | PASS | PX4 se connecte, 0 à 1 dépassement de délai sur 33 000 échanges | `logs/*/host.log` |
 | SIM-PX4-002 | A | contrat lockstep écrit d'après `SimulatorMavlink.cpp` | `px4_bridge.hpp` |
 | SIM-PX4-003 | PASS | 0 avertissement après les contrôles pré-vol, sur les 9 vols ; transitoires de démarrage listés | `report.md`, [FA-SIM-003](anomalies/FA-SIM-003.md) |
-| SIM-PX4-004 | PASS | 0,016 m horizontal, 0,097 m vertical | quad `--ideal` |
-| SIM-PX4-005 | PASS | 4 waypoints à 0,23 m, atterrissage à 0,031 m | quad `--ideal` |
-| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,8 m | avion `--ideal`, contournement FA-SIM-002 |
+| SIM-PX4-004 | PASS | 0,028 m horizontal, 0,097 m vertical | quad `--ideal` |
+| SIM-PX4-005 | PASS | 4 waypoints à 0,22 m, atterrissage à 0,007 m | quad `--ideal` |
+| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,9 m | avion `--ideal`, contournement FA-SIM-002 |
 | SIM-PX4-007 | PASS | les 9 vols à ×2 | `report.md` |
-| SIM-PX4-008 | PASS | atterrissage à 0,42–1,12 m, waypoints à 1,13 m au pire | quad réaliste, graines 2–6 |
-| SIM-PX4-009 | PASS | suivi ≤ 0,148 m (H), ≤ 0,216 m (V) ; résidu de navigation 0,139–0,174 m RMS | idem, [note](notes/navigation_realistic_sensors.md) |
-| SIM-PX4-010 | PASS | waypoints à 3,4 et 3,7 m, cercle centré à 6,5 et 7,1 m | avion réaliste, graines 2–3 |
+| SIM-PX4-008 | PASS | atterrissage à 0,29–1,12 m, waypoints à 1,12 m au pire | quad réaliste, graines 2–6 |
+| SIM-PX4-009 | PASS | suivi ≤ 0,147 m (H), ≤ 0,216 m (V) ; résidu de navigation 0,140–0,176 m RMS | idem, [note](notes/navigation_realistic_sensors.md) |
+| SIM-PX4-010 | PASS | waypoints à 3,3 et 3,7 m, cercle centré à 6,5 et 7,0 m | avion réaliste, graines 2–3 |
 | SIM-PX4-011 | PASS | 5 graines sur 5 | [montecarlo_quad_realistic.md](notes/montecarlo_quad_realistic.md) |
-| SIM-PX4-012 | PASS | `EKF2_GPS_DELAY` = 120 ms ; retard en mouvement −10 à +5 ms sur les 9 vols | `report.md`, [FA-SIM-004](anomalies/FA-SIM-004.md) |
+| SIM-PX4-012 | PASS | `EKF2_GPS_DELAY` = 120 ms sur les 9 vols ; retard en mouvement 0 ms sur les avions (erreur type 3 ms), −20 à 0 ms sur le quad (erreur type 4 à 9 ms ; graine 4 non jugée, erreur type 11 ms) | `report.md`, [FA-SIM-004](anomalies/FA-SIM-004.md) |
+| SIM-NAV-001 | PASS | écarts 1,2e-13 m, 1,4e-15, 9,4e-15 sur 60 s | `navest_tests` |
+| SIM-NAV-002 | PASS | 0 allocation, 0 perte sur 15 000 trames | `navest_alloc_test` |
+| SIM-NAV-003 | PASS | −0,1 ms (119,8 ms sans horizon retardé) | `navest_tests` |
+| SIM-NAV-004 | PASS | 1,04 / 0,91 avec biais GNSS ; 9,3 / 7,7 sans | `navest_tests` |
+| SIM-NAV-005 | PASS | 0 trame perdue, 12,5 à 16,2 µs par échantillon IMU, 9 vols | `report.md` |
+| SIM-NAV-006 | PASS | erreur normalisée 0,54 / 1,27 ; 0,58 m contre 0,64 m pour l'EKF2 | [note](notes/onboard_estimator.md) |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 
-`Tools/mutation_check.py` : 8 mutants sur 8 détectés.
+`Tools/mutation_check.py` : 12 mutants sur 12 détectés (8 dans SimCore, 4 dans NavEst).
 
 Observations sans exigence (détails dans [`notes/navigation_realistic_sensors.md`](notes/navigation_realistic_sensors.md)) :
 - l'EKF2 annonce un écart type horizontal (`eph`) de 0,215 m alors que son erreur réelle vaut 0,38 à 1,03 m RMS : avec une erreur GNSS corrélée, son modèle de bruit blanc le rend trop confiant ;
-- avion : 0,58 m RMS d'erreur de navigation non expliquée par l'erreur GNSS injectée, y compris en capteurs `--ideal`. Cause non analysée.
+- avion : 0,55 m RMS d'erreur de l'EKF2 non expliquée par l'erreur GNSS injectée, y compris en capteurs `--ideal`, où NavEst est à 8 mm sur les mêmes mesures. Le défaut est dans l'EKF2, sa cause n'est pas analysée.

@@ -10,12 +10,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libeigen3-dev
       - name: Configure (warnings are errors)
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPX4SIM_WERROR=ON
-      - name: Build SimCore, PX4Link and the headless host
+      - name: Build SimCore, NavEst, PX4Link and the headless host
         run: cmake --build build
       - name: Unit tests (SIM-CORE, SIM-FW, SIM-SENS)
         run: ./build/SimCore/simcore_tests
+      - name: Onboard estimator tests (SIM-NAV-001, 003, 004)
+        run: ./build/NavEst/navest_tests
+      - name: Onboard estimator, no heap allocation (SIM-NAV-002)
+        run: ./build/NavEst/navest_alloc_test
       - name: Mutation check (every mutant must be killed)
         run: python3 Tools/mutation_check.py

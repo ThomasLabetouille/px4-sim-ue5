@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision B, 8 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision C, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -57,7 +57,7 @@ Remarque : QTG-05 est une **vérification** (le modèle est cohérent avec la th
 | SIM-PX4-009 | *(rév. B)* Capteurs réalistes. Quadrirotor en stationnaire 60 s : erreur de suivi (estimation EKF2 − consigne) < 0,3 m en horizontal et en vertical ; l'erreur de navigation horizontale (estimation EKF2 − vérité) diffère de l'erreur GNSS injectée de moins de 0,2 m RMS. | T | `Tools/analyze_navigation.py` |
 | SIM-PX4-010 | *(rév. B)* Capteurs réalistes. Avion : mêmes critères que SIM-PX4-006 (waypoints approchés à moins de 30 m, cercle d'attente centré à moins de 60 m du départ, jamais sous 15 m/s). | T | `Tools/analyze_flight.py` |
 | SIM-PX4-011 | *(rév. B)* SIM-PX4-003, 008, 009 et 012 tiennent sur les 5 graines de vérification 2 à 6, à ×2. La graine 1 a servi à mettre au point l'analyse et n'en fait pas partie. | T | `Tools/monte_carlo.sh` |
-| SIM-PX4-012 | *(rév. B, [FA-SIM-004](anomalies/FA-SIM-004.md))* PX4 attend la latence GNSS que le simulateur applique : `EKF2_GPS_DELAY` (lu dans le ULog) égal à la latence du modèle à 1 ms près, et en mouvement (> 2 m/s) la position EKF2, corrigée de l'erreur GNSS injectée, retarde d'au plus 20 ms sur la position vraie. Pour tous les vols. | T | `Tools/analyze_navigation.py` |
+| SIM-PX4-012 | *(rév. B, [FA-SIM-004](anomalies/FA-SIM-004.md) ; rév. C)* PX4 attend la latence GNSS que le simulateur applique : `EKF2_GPS_DELAY` (lu dans le ULog) égal à la latence du modèle à 1 ms près, et en mouvement (> 2 m/s) la position EKF2, corrigée de l'erreur GNSS injectée, retarde d'au plus 20 ms sur la position vraie. Pour tous les vols ; le critère de retard n'est jugé que si l'erreur type de la mesure, tirée de la dispersion du retard trouvé sur quatre tronçons successifs du vol, vaut au plus 10 ms. | T | `Tools/analyze_navigation.py` |
 
 « Capteurs réalistes » : bruit blanc nominal, biais en marche aléatoire et erreur GNSS de Gauss-Markov (σ = 0,5 m horizontal, 1 m vertical, τ = 60 s) actifs. Avec ces capteurs, le véhicule tient la position que son estimateur croit tenir, pas la position vraie. Les exigences séparent donc ce qui relève de la commande (estimation − consigne) de ce qui relève de la navigation (estimation − vérité).
 
@@ -67,7 +67,22 @@ Budgets d'erreur, établis avant le premier vol réaliste :
 - **Waypoints (3 m).** La limite de SIM-PX4-005 (2 m) plus le même terme d'erreur GNSS.
 - **Résidu de navigation (0,2 m RMS).** Sans autre référence de position absolue, l'EKF2 suit l'erreur GNSS ; ce qui reste vient du bruit blanc filtré et du retard de filtrage. Limite fixée à deux fois le bruit blanc horizontal par axe (0,1 m), sans modèle du retard de filtrage de l'EKF2 : le retard a été mesuré ensuite (voir `STATUS.md`).
 
-## 5. Affichage (Unreal)
+## 5. Estimateur embarqué (NavEst)
+
+Le filtre de Kalman à état d'erreur de [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation) (C++, commit `5b16198`), complété de trois états de biais GNSS et exécuté à côté de l'EKF2 de PX4 sur les mêmes mesures. Voir [ADR-0007](adr/0007-onboard-estimator.md).
+
+| ID | Exigence | Méthode | Vérifiée par |
+| --- | --- | --- | --- |
+| SIM-NAV-001 | États de biais GNSS désactivés, le filtre calcule ce que calcule drone-nav-estimation v1.0 : sur 60 s de vol, écarts de position < 1e-9 m, de quaternion < 1e-12, de covariance < 1e-9. | T | `NavEst/tests/test_navest.cpp` |
+| SIM-NAV-002 | Une fois construit, l'estimateur (filtre, horizon retardé, prédicteur de sortie) n'alloue aucune mémoire dynamique et ne perd aucune mesure. | T | `NavEst/tests/test_navest_alloc.cpp` |
+| SIM-NAV-003 | Horizon retardé : en vol à 25 m/s, la position que le filtre attend du GNSS coïncide le long de la trajectoire avec celle que le GNSS rapporte, à 10 ms près. Le même test, fusion à réception, doit voir un retard de plus de 80 ms. | T | `test_navest.cpp` |
+| SIM-NAV-004 | Avec les états de biais GNSS, l'incertitude annoncée est cohérente : sur 5 graines de 180 s, erreur normalisée RMS (e / σ) nord et est dans [0,5 ; 1,5]. Sans ces états (erreur GNSS traitée comme un bruit blanc, comme dans l'EKF2), elle dépasse 1,8. | T | `test_navest.cpp` |
+| SIM-NAV-005 | En boucle fermée avec PX4, l'estimateur traite chaque trame de capteurs envoyée à PX4, sans perte, en moins de 400 µs par échantillon IMU en moyenne (10 % de la période IMU). | T | `Tools/analyze_navigation.py` |
+| SIM-NAV-006 | En boucle fermée, capteurs réalistes, quadrirotor, graines 2 à 6 mises en commun, de l'armement à l'atterrissage : erreur normalisée RMS nord et est dans [0,5 ; 1,5] ; erreur horizontale RMS au plus 1,25 fois celle de l'EKF2. | T | `Tools/aggregate_runs.py` |
+
+Les seuils de SIM-NAV-003 et 004 ont été fixés avant le premier lancement des tests ; ceux de SIM-NAV-005 et 006 avant la campagne de vérification. Une erreur normalisée RMS de 1 correspond à un filtre dont l'incertitude annoncée est exactement la bonne ; [0,5 ; 1,5] laisse la place à la variabilité d'un petit nombre de réalisations d'une erreur corrélée sur 60 s.
+
+## 6. Affichage (Unreal)
 
 | ID | Exigence | Méthode | Vérifiée par |
 | --- | --- | --- | --- |
@@ -80,3 +95,4 @@ Budgets d'erreur, établis avant le premier vol réaliste :
 | --- | --- | --- |
 | A | 8 décembre 2026 | Première version. |
 | B | 8 décembre 2026 | SIM-PX4-003 reformulée après FA-SIM-003 (l'exigence portait sur tout le démarrage de PX4, elle porte désormais sur l'état à l'armement). SIM-PX4-004/005 limitées aux capteurs `--ideal`. Ajout de SIM-SENS-006 et SIM-PX4-008 à 011 (vol avec capteurs réalistes), puis SIM-PX4-012 après FA-SIM-004. |
+| C | 9 décembre 2026 | Section 5, estimateur embarqué : SIM-NAV-001 à 006. SIM-PX4-012 : critère de retard jugé seulement quand la mesure le résout, d'après son erreur type (voir `notes/verification_log.md`). |

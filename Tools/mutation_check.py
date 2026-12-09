@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Mutation check for SimCore: each mutant is a deliberate bug that the unit tests MUST catch.
+"""Mutation check for SimCore and NavEst: each mutant is a deliberate bug that the unit tests MUST catch.
 
 Copies the repository to a temporary directory, applies one mutation at a time, rebuilds and runs
-simcore_tests. A mutant that survives (tests still pass) means a test that cannot fail: the script
+the unit tests of the module it touches. A mutant that survives (tests still pass) means a test that cannot fail: the script
 exits with status 1. Usage: python3 Tools/mutation_check.py [--build-dir DIR]
 """
 import argparse
@@ -32,7 +32,18 @@ MUTANTS = [
      "GNSS latency"),
     ("SimCore/src/frames.cpp", "-cl * co, -cl * so, -sl", "cl * co, cl * so, sl",
      "ECEF to NED rotation (down axis)"),
+    # NavEst (onboard estimator)
+    ("NavEst/src/eskf.cpp", "if (cfg_.gnss_bias_tau > 0.0) H.block<3, 3>(0, IGB).setIdentity();", "",
+     "GNSS bias missing from the GNSS measurement model"),
+    ("NavEst/src/eskf.cpp", "qd[IGB + k] = sg * sg * (1.0 - phi_g * phi_g);", "qd[IGB + k] = 0.0;",
+     "GNSS bias process noise"),
+    ("NavEst/src/nav_runner.cpp", "if (f.time_us > delay_us) process(f.time_us - delay_us);", "process(f.time_us);",
+     "delayed fusion horizon"),
+    ("NavEst/src/nav_runner.cpp", "        e.predict(s.dth, s.dv, s.dt);\n        t = s.t;", "        t = s.t;",
+     "output predictor"),
 ]
+TESTS = {"SimCore": [["SimCore", "simcore_tests"]],
+         "NavEst": [["NavEst", "navest_tests"], ["NavEst", "navest_alloc_test"]]}
 
 
 def run(cmd, cwd):
@@ -64,8 +75,8 @@ def main():
         if b.returncode != 0:
             verdict = "KILLED (does not compile)"
         else:
-            t = run([os.path.join(build, "SimCore", "simcore_tests")], tmp)
-            verdict = "KILLED" if t.returncode != 0 else "SURVIVED"
+            failed = any(run([os.path.join(build, *exe)], tmp).returncode != 0 for exe in TESTS[path.split("/")[0]])
+            verdict = "KILLED" if failed else "SURVIVED"
         open(f, "w").write(text)
         if verdict == "SURVIVED":
             survivors += 1
