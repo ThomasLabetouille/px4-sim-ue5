@@ -98,6 +98,21 @@ Pièges déjà rencontrés :
 - comparer l'estimation à la vérité du même instant : l'estimation date du dernier échantillon IMU, jusqu'à 4 ms avant la ligne du journal (7,5 cm à 25 m/s) ;
 - un critère de retard n'a de sens que si la mesure le résout : à 5 m/s, un résidu de 0,16 m brouille le retard de 30 ms.
 
+## Étape 11 — Mini-QTG contre des vols réels
+
+Dans cet ordre :
+1. charger un ULog sur une base de temps commune (`Tools/qtg/flight_log.py`) en sachant à quelle fréquence chaque sujet est journalisé ; regarder le vol entier en figure avant toute identification ;
+2. identifier, sur un seul vol, **seulement ce que les données soutiennent** ; vérifier les signes physiques de chaque dérivée et les écarts types ;
+3. écrire les règles d'extraction, les tolérances et les mutants dans la SRS, et **commiter avant** de regarder le vol de validation ;
+4. lancer la campagne ; un test qui passe sur le modèle doit échouer sur un de ses mutants, sinon il n'est pas valide.
+
+À savoir expliquer : erreur d'équation contre erreur de sortie, et pourquoi la première échoue sur des données en boucle fermée ; pourquoi seuls les rapports (force/masse, moment/inertie) sont identifiables ; la cinématique du virage coordonné (r·V = g·tan φ) comme étalonnage de la vitesse air ; la différence entre une référence non répétable et un modèle faux.
+
+Pièges déjà rencontrés :
+- l'autopilote de l'avion A est tourné de 9° en lacet : le dérapage apparent en palier le révèle, et il faut le corriger avant d'identifier quoi que ce soit ;
+- la tension de batterie peut être absente (0 V) : la poussée par commande de gaz n'est alors pas comparable d'un vol à l'autre ;
+- une variance expliquée élevée ne prouve pas un bon gain : le QTG-04 l'a montré.
+
 ## Suite
 
-Les phases suivantes du plan (rejeu et QTG sim/réel, scénarios de pannes, DIS, Cesium) ne sont pas commencées. Elles se font directement dans la deuxième passe.
+Les phases suivantes du plan (scénarios de pannes, DIS, Cesium, rejeu 3D) ne sont pas commencées. Elles se font directement dans la deuxième passe.

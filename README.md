@@ -41,6 +41,14 @@ Sur 5 vols du quad avec capteurs réalistes, les deux filtres se trompent autant
 
 Sur l'avion, avec des capteurs quasi parfaits, mon filtre est à 8 mm de la vérité et l'EKF2 à 0,55 m, sur les mêmes mesures. Ça disculpe le simulateur : l'écart de l'EKF2 sur l'avion vient de l'EKF2. Détails : [`Docs/notes/onboard_estimator.md`](Docs/notes/onboard_estimator.md).
 
+## Contre des vols réels : un QTG qui ne conclut pas
+
+Un QTG compare le simulateur à des vols de référence, test par test, avec des tolérances écrites à l'avance. Les seuls vols réels dont je dispose sont deux vols publics d'un petit avion inconnu (« avion A »). J'en ai tiré un second avion pour SimCore : identifié sur le premier vol, comparé au second. Les règles et les tolérances ont été commitées avant la comparaison (SRS rév. D).
+
+![Mini-QTG sur le vol de validation](Docs/img/qtg_validation_A2.png)
+
+Le résultat est négatif. Le roulis rejoué passe, mais ses deux mutants aussi : le test ne sait pas échouer. Le trim, la montée plein gaz et le virage échouent. Le même modèle identifié sur l'un ou l'autre vol change de 22 à 24 % sur la poussée, la portance et l'efficacité des ailerons. Les journaux n'ont ni tension de batterie, ni masse, ni centrage, et leurs commandes sont enregistrées à 10 Hz. Autre trouvaille : l'autopilote est monté tourné de 9° par rapport à l'avion. Analyse et liste des données qu'il faudrait pour conclure : [`Docs/qtg/README.md`](Docs/qtg/README.md).
+
 ## Lancer
 
 Sous Linux ou WSL2, avec PX4 v1.17.0 compilé dans `~/PX4-Autopilot` (`make px4_sitl_default`), Eigen 3 (`libeigen3-dev`) et `pymavlink` installés :
@@ -55,6 +63,12 @@ bash Tools/monte_carlo.sh quad 2 2 3 4 5 6                   # capteurs réalist
 ```
 
 L'analyse de navigation demande `numpy`, `pyulog` et, pour les figures, `matplotlib`.
+
+Le mini-QTG, avec les deux journaux de l'avion A téléchargés depuis review.px4.io (liens dans `Tools/qtg/campaign.py`) :
+
+```bash
+python3 Tools/qtg/campaign.py DOSSIER_DES_JOURNAUX logs/qtg         # identification, validation, mutants
+```
 
 Pour voir le vol, ouvrir `Unreal/PX4SimUE/PX4SimUE.uproject` avec UE 5.8 (le projet compile ses modules C++ au premier lancement) et lancer le jeu pendant que le simulateur tourne. Le simulateur envoie l'état en UDP sur le port 5600 ; avec WSL2 en mode réseau `mirrored`, localhost suffit.
 
@@ -75,9 +89,11 @@ SimCore/        bibliothèque C++20 sans dépendance : maths, repères, corps ri
 NavEst/         estimateur embarqué : filtre de drone-nav-estimation (Eigen) et adaptateur temps réel
 PX4Link/        pont MAVLink en lockstep (TCP 4560), protocole host/IG, exécutable simcore_px4_headless
 Unreal/         projet UE 5.8 et plugin DroneSimIG (affichage, HUD, poste instructeur)
-Config/         véhicules en JSON (chaque valeur avec sa source) et airframes PX4 du quad et de l'Aerosonde
+Config/         véhicules en JSON (chaque valeur avec sa source, dont l'avion A identifié en vol)
+                et airframes PX4 du quad et de l'Aerosonde
 Tools/          compilation, lancement de PX4, vol scripté, analyse du vol et de la navigation,
-                Monte Carlo, test de mutation
+                Monte Carlo, test de mutation ; Tools/qtg : identification et mini-QTG
+Validation/     simcore_qtg : trim, montée, virage et rejeu du modèle aux conditions d'un vol réel
 Docs/           exigences (SRS), décisions d'architecture (adr/), fiches d'anomalie, journal de vérification
 ```
 
@@ -95,6 +111,7 @@ Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_l
 - [FA-SIM-002](Docs/anomalies/FA-SIM-002.md), ouverte : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4 ; le test attend 60 s au sol en contournement.
 - [FA-SIM-003](Docs/anomalies/FA-SIM-003.md), close : un avertissement de PX4 au démarrage, qu'il levait lui-même ensuite, faisait échouer SIM-PX4-003 un vol sur deux. L'exigence porte maintenant sur l'état au moment de l'armement (révision B de la SRS).
 - [FA-SIM-004](Docs/anomalies/FA-SIM-004.md), close : latence GNSS non déclarée à l'EKF2, voir plus haut.
+- [FA-SIM-005](Docs/anomalies/FA-SIM-005.md), ouverte : validation sim/réel non concluante sur les vols de l'avion A.
 
 Les vols avec capteurs réalistes séparent les graines de mise au point (1) et de vérification (2 à 6) : les seuils ont été fixés avant de voir les graines qui les vérifient.
 
@@ -102,7 +119,8 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 
 - Avion : 0,55 m d'erreur de l'EKF2 que ni l'erreur GNSS injectée ni le simulateur n'expliquent (mon filtre est à 8 mm sur les mêmes mesures). Cause dans l'EKF2 non cherchée.
 - Mon filtre est réglé sur le vrai modèle d'erreur du simulateur ; reste à mesurer ce que coûte un réglage faux, et à le confronter aux pannes (perte et saut de GNSS).
-- Rejeu des vols réels et comparaison sim/réel (QTG-01 à 04).
+- Un QTG concluant : il faut des vols faits pour ça (manœuvres dédiées, actionneurs à 50 Hz, tension de batterie, avion pesé) ; et un critère de gain pour QTG-04.
+- Le rejeu des vols réels en 3D dans Unreal (lecture de l'état EKF2 sur une ligne de temps).
 - Scénarios de pannes en fichier, sortie DIS, géoréférencement Cesium.
 - La CI GitHub compile et teste SimCore et NavEst ; le vol en boucle fermée avec PX4 n'y tourne pas encore ([`closed_loop.yml`](.github/workflows/closed_loop.yml), déclenchement manuel, jamais exécuté).
 
@@ -110,6 +128,8 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 
 - R. Beard, T. McLain, *Small Unmanned Aircraft: Theory and Practice*, Princeton University Press, 2012, chapitres 3 à 5.
 - Coefficients de l'Aerosonde : [byu-magicc/mavsim_public](https://github.com/byu-magicc/mavsim_public), `aerosonde_parameters.py`.
+- Vols de l'avion A : journaux publics de review.px4.io, `7ce4abb5-cacd-4732-a302-acd3a265deed` et `178e9452-5ce8-4024-9ef5-1e9ce6da4cd9`.
+- Identification : V. Klein, E. Morelli, *Aircraft System Identification: Theory and Practice*, AIAA, 2006 (erreur d'équation, erreur de sortie).
 - Paramètres de l'Iris : PX4-Autopilot v1.17.0, `iris.sdf.jinja` et airframe `10016_none_iris`.
 - Réglages de l'EKF2 relus dans le code de PX4 v1.17.0 : `src/modules/ekf2/module.yaml`, `EKF/ekf_helper.cpp`, `ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlinksim`.
 - [PX4, Simulation](https://docs.px4.io/main/en/simulation/) et le code de `SimulatorMavlink.cpp` (v1.17.0) pour le protocole et le lockstep.

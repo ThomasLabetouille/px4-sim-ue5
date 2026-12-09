@@ -55,3 +55,23 @@ Correctif retenu : le retard est recherché séparément sur quatre tronçons su
 ## 2026-12-09 — Estimation comparée à la vérité d'un autre instant
 
 Premier vol de l'avion avec NavEst : 0,10 m d'erreur RMS en capteurs `--ideal`, pour un GNSS à 1 cm près. L'estimation date du dernier échantillon IMU, la vérité de la ligne du journal, jusqu'à 4 ms plus tard. Le journal porte maintenant `nav_t`, et l'analyse interpole la vérité à cet instant.
+
+## 2026-12-09 — Identification de l'avion A : ce que les journaux ne permettent pas
+
+Première tentative : toutes les dérivées par erreur d'équation sur tout le vol A1. Résultat : R² de 0,10 en tangage et 0,31 en roulis, C_ℓ_p et C_m_q positifs, retard optimal des commandes de 260 ms. Les commandes sont des instantanés à 10 Hz d'une boucle à 250 Hz, et l'essentiel du vol est en boucle fermée : les régresseurs sont corrélés aux sorties. Méthode abandonnée au profit d'une identification restreinte à ce que les données soutiennent (segments quasi stationnaires, bilan d'énergie, erreur de sortie sur le vol manuel).
+
+## 2026-12-09 — Autopilote monté de travers
+
+Dérapage apparent de −8 à −12° en palier sur les deux vols : l'autopilote est tourné d'environ 9° en lacet par rapport à l'avion. Tant que ce n'était pas corrigé, la portance identifiée sur l'incidence « assiette − pente » mélangeait virages et paliers (en virage, ce calage fait monter l'assiette de β·sin φ, environ 2,6°). Le calage est maintenant identifié sur le vol d'identification et appliqué tel quel au vol de validation.
+
+## 2026-12-09 — Pilote automatique de test des virages
+
+Premier essai de QTG-03 sur A1 : taux de virage de signe opposé. La boucle de dérapage du pilote automatique de test (gouverne de direction) avait le mauvais signe, et l'avion simulé virait à plat. Corrigé ; la boucle tient maintenant le dérapage mesuré dans le virage du vol.
+
+## 2026-12-09 — Mini-QTG non concluant (FA-SIM-005)
+
+Voir `Docs/qtg/README.md`. Tolérances commitées avant la comparaison (commit `8c1527e`) ; le modèle et le rapport d'identification régénérés par la campagne sont identiques à ceux de ce commit.
+
+## 2026-12-09 — Drapeau de convergence de la montée plein gaz
+
+Le test de fumée de `simcore_qtg` en CI a montré une montée plein gaz déclarée « non convergée » alors que son résultat était juste : la bisection marquait l'échec dès qu'un essai trop raide ne convergeait pas, ce qui est attendu. La convergence est maintenant celle du trim final. La campagne relancée donne les mêmes verdicts (QTG-02 échouait sur l'écart, pas sur ce drapeau).

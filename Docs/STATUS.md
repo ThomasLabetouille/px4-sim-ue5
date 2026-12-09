@@ -1,6 +1,6 @@
 # État de vérification — 9 décembre 2026
 
-Exigences de [`SRS.md`](SRS.md) rév. C. Tests unitaires : `simcore_tests` (28 cas), `navest_tests` (3 cas), `navest_alloc_test`. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
+Exigences de [`SRS.md`](SRS.md) rév. D. Tests unitaires : `simcore_tests` (28 cas), `navest_tests` (3 cas), `navest_alloc_test`. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
 | Exigence | Verdict | Mesuré | Preuve |
 | --- | --- | --- | --- |
@@ -43,6 +43,10 @@ Exigences de [`SRS.md`](SRS.md) rév. C. Tests unitaires : `simcore_tests` (28 c
 | SIM-NAV-004 | PASS | 1,04 / 0,91 avec biais GNSS ; 9,3 / 7,7 sans | `navest_tests` |
 | SIM-NAV-005 | PASS | 0 trame perdue, 12,5 à 16,2 µs par échantillon IMU, 9 vols | `report.md` |
 | SIM-NAV-006 | PASS | erreur normalisée 0,54 / 1,27 ; 0,58 m contre 0,64 m pour l'EKF2 | [note](notes/onboard_estimator.md) |
+| QTG-01 | FAIL | trim : 1 vitesse sur 3 dans la tolérance sur le vol A2 | [qtg](qtg/README.md), [FA-SIM-005](anomalies/FA-SIM-005.md) |
+| QTG-02 | FAIL | excès de puissance plein gaz : 3,21 m/s prédits, 1,21 m/s mesurés | idem |
+| QTG-03 | FAIL | taux de virage −15 %, gaz −0,12 | idem |
+| QTG-04 | PASS, test non valide | 75 % de variance de p expliquée ; les deux mutants passent aussi | [mutants](qtg/mutants.md) |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 

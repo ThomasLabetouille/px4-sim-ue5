@@ -1,0 +1,8 @@
+{
+  "vehicle": "Config/vehicles/avion_a.json",
+  "trim": [{"id": 0, "V": 16.0, "rho": 1.106, "gamma": 0.0}],
+  "climb": [{"id": 0, "V": 17.0, "rho": 1.106, "throttle": 1.0}],
+  "turn": [{"id": 0, "V": 17.0, "rho": 1.106, "bank_deg": 20.0, "beta_deg": 0.0}],
+  "replay": [{"id": 0, "rho": 1.106, "wind": [0, 0, 0], "vel_ned": [16.0, 0, 0], "q_nb": [1, 0, 0, 0],
+              "omega_b": [0, 0, 0], "dt": 0.02, "controls": [[0.05, 0, 0, 0.55], [0.05, 0, 0, 0.55], [0, 0, 0, 0.55]]}]
+}

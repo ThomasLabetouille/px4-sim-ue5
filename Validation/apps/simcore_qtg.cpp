@@ -69,14 +69,16 @@ json trim(const FixedWing& fw, const json& t) {
 json climb(const FixedWing& fw, const json& t) {
     const double V = t.at("V"), rho = t.at("rho"), thr = t.value("throttle", 1.0);
     double lo = -0.3, hi = 0.6;
-    bool ok = true;
     for (int i = 0; i < 60; ++i) {
         const double mid = 0.5 * (lo + hi);
         const TrimResult r = trimStraight(fw, V, mid, envFor(rho));
-        if (!r.converged) { ok = false; hi = mid; continue; }
+        // A trim that does not converge is treated as "too steep": the bisection moves down.
+        if (!r.converged) { hi = mid; continue; }
         (r.controls.throttle < thr ? lo : hi) = mid;
     }
     const double gamma = 0.5 * (lo + hi);
+    const TrimResult fin = trimStraight(fw, V, gamma, envFor(rho));
+    const bool ok = fin.converged && std::abs(fin.controls.throttle - thr) < 0.01;
     return {{"id", t.at("id")}, {"converged", ok}, {"gamma_deg", deg(gamma)}, {"climb_rate", V * std::sin(gamma)}};
 }
 
