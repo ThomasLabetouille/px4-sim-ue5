@@ -27,13 +27,15 @@ Le script de vol place chaque panne par rapport à une phase du vol (« 10 s apr
 | S05 avion, moteur arrêté à 60 m | PASS | Plané sans décrochage (16,6 m/s au moins), contact à 0,6 m/s |
 | S06 avion, Pitot bouché | PASS | PX4 détecte en 2,2 s (« Airspeed sensor failure detected. Return to launch ») |
 | S07 avion, vent 6 m/s et turbulence | PASS | Mission terminée, 23 m/s et 23,7 m au plus bas |
-| S08 quad, perturbation magnétique | **FAIL** | Dérive horizontale 1,7 m ; altitude vraie à 2,5 m, sous le plancher de 3 m |
+| S08 quad, perturbation magnétique | PASS (rév. H) | Comparé au vol jumeau sans panne : 2,01 m d'écart horizontal, 0,16 m d'écart d'altitude. Les deux vols descendent à 2,5 m |
 
 ## Les deux échecs
 
 **S02 : l'attendu était faux pour un avion.** J'attendais de PX4 un message dans les 15 s, comme sur le quadrirotor (S01). Sur l'avion, l'EKF2 continue sur l'estime grâce à la vitesse air et au vent, et PX4 considère sa position comme encore valide : il ne dit rien et finit sa mission. Au retour du GNSS, après 60 s, il est à 11,1 m de la vérité (eph 26,1 m). NavEst, sur les mêmes mesures, est à 7,5 m et en annonçait 28,9. Le critère est conservé : c'est le comportement de PX4, et pas celui que j'attendais. Un opérateur n'en saurait rien pendant une minute.
 
 **S08 : le critère n'était pas spécifique de la panne.** L'altitude vraie descend de 5,9 à 2,5 m pendant le vol, mais l'EKF2 la croit à 5,0 m tout du long. C'est l'erreur verticale du GNSS (σ = 1 m, τ = 60 s), que l'EKF2 suit parce que PX4 prend le GNSS comme référence de hauteur ([navigation_realistic_sensors.md](navigation_realistic_sensors.md)). La descente commence avant la panne magnétique. Le critère d'altitude mesure donc le GNSS, pas la perturbation magnétique. La bonne forme serait une comparaison avec un vol jumeau sans panne : SIM-FLT-001 la rend possible côté capteurs, mais PX4 n'est pas déterministe d'un vol à l'autre (instants d'armement). Le critère est laissé tel quel jusqu'à ce que cette comparaison existe.
+
+**S08 avec vol jumeau (10 décembre, SRS rév. H).** `run_scenarios.sh` fait voler S08 une seconde fois, même graine, même calendrier, sans panne. `analyze_scenario.py` aligne les deux vols sur le début du stationnaire et compare les déplacements vrais comptés depuis le début de la panne. Le jumeau a commencé son stationnaire 0,76 s plus tard en temps simulé : PX4 n'arme pas au même instant. Les deux vols descendent à 2,5 m avec la même erreur GNSS verticale (−2,41 à +0,5 m) ; l'écart d'altitude entre eux reste sous 0,16 m, l'écart horizontal sous 2,01 m (limites 2 et 3 m). Contrôle : 2,5 m de descente ajoutés après la panne dans une copie du vol donnent 2,66 m et FAIL ; sans jumeau, les deux critères échouent.
 
 ## Ce que les scénarios montrent de NavEst et de l'EKF2
 
@@ -45,4 +47,5 @@ Le script de vol place chaque panne par rapport à une phase du vol (« 10 s apr
 
 - Un seul vol par scénario. Les critères binaires ne disent rien de la marge.
 - Les pannes sont celles du simulateur. L'injection native de PX4 (`SYS_FAILURE_EN`, `failure gps off`), prévue au plan comme seconde source indépendante, n'est pas utilisée.
-- S01, S03, S04, S05 et S06 tournent dans la CI à chaque push qui touche au code (`closed_loop.yml`). S02 et S08 n'y sont pas : ce sont des échecs connus, et la CI doit pouvoir passer au rouge sur un échec nouveau.
+- S01, S03, S04, S05 et S06 tournent dans la CI à chaque push qui touche au code (`closed_loop.yml`). S08, qui passe maintenant, y entre avec la prochaine version du workflow (un fichier que je ne peux pas modifier moi-même : copie à la main). S02 n'y est pas : c'est un échec connu, et la CI doit pouvoir passer au rouge sur un échec nouveau.
+- L'écart horizontal de S08 (2,01 m pour 3 m permis) mêle l'effet de la panne et la différence de trajectoire entre deux vols de PX4 ; un seul couple de vols ne dit pas lequel domine.

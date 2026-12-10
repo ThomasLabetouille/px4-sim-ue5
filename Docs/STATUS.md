@@ -32,7 +32,7 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | SIM-PX4-003 | PASS | 0 avertissement après les contrôles pré-vol, sur les 9 vols ; transitoires de démarrage listés | `report.md`, [FA-SIM-003](anomalies/FA-SIM-003.md) |
 | SIM-PX4-004 | PASS | 0,028 m horizontal, 0,097 m vertical | quad `--ideal`, CI `closed-loop` |
 | SIM-PX4-005 | PASS | 4 waypoints à 0,22 m, atterrissage à 0,007 m | quad `--ideal`, CI `closed-loop` |
-| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,9 m | avion `--ideal`, contournement FA-SIM-002, CI `closed-loop` |
+| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,9 m | avion `--ideal`, contournement FA-SIM-002 (cause confirmée par un PX4 corrigé), CI `closed-loop` |
 | SIM-PX4-007 | PASS | les 9 vols à ×2 | `report.md` |
 | SIM-PX4-008 | PASS | atterrissage à 0,29–1,12 m, waypoints à 1,12 m au pire | quad réaliste, graines 2–6 |
 | SIM-PX4-009 | PASS | suivi ≤ 0,147 m (H), ≤ 0,216 m (V) ; résidu de navigation 0,140–0,176 m RMS | idem, [note](notes/navigation_realistic_sensors.md) |
@@ -51,7 +51,7 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | QTG-04 | PASS, test non valide | 75 % de variance de p expliquée ; les deux mutants passent aussi | [mutants](qtg/mutants.md) |
 | SIM-FLT-001 | PASS | mesures identiques au bit près hors panne, décalées exactement de la panne pendant | `test_sensors_simulator.cpp` |
 | SIM-FLT-002 | PASS | lecture du Pitot figée puis rendue ; moteur en panne à zéro sous plein gaz | idem |
-| SIM-SCN-001 à 008 | 6 PASS, 2 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 : critère d'altitude non spécifique de la panne | [note](notes/fault_scenarios.md) ; S01, S03 à S06 en CI |
+| SIM-SCN-001 à 008 | 7 PASS, 1 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 (rév. H) contre son vol jumeau : 0,16 m d'écart d'altitude, 2,01 m d'écart horizontal | [note](notes/fault_scenarios.md) ; S01, S03 à S06 en CI |
 | SIM-DIS-001 | PASS | 144 octets ; sur 2000 états tirés au hasard : position à 4,7e-9 m, vitesse à 1,8e-6 m/s, axes du corps à 2,0e-7 rad ; les deux cas calculés à la main à 1e-6 rad | `test_dis.cpp` |
 | SIM-DIS-002 | PASS | quad `--ideal` ×2 : 2646 PDU décodés par Open-DIS, 0 rejeté, 0 perdu ; période à 1,41 µs près ; position à 2,0 mm au plus | `dis_report.md`, CI `closed-loop` |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |

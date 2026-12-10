@@ -17,5 +17,16 @@ Avec un opérateur humain, le décollage survient rarement moins d'une minute ap
 ## Contournement (procédure de test)
 `Tools/px4_flight_test.py --pre-arm-wait 60` (valeur par défaut pour l'avion) : 60 s au sol avant d'armer, le temps que la référence du TECS converge.
 
+## Vérification de la cause (10 décembre 2026)
+
+Correctif local dans `FwLateralLongitudinalControl.cpp` ([`Config/px4/patches/fa-sim-002-tecs-ref-alt.patch`](../../Config/px4/patches/fa-sim-002-tecs-ref-alt.patch)) : quand `ref_alt` passe de NaN à une valeur finie, la référence d'altitude du TECS repart de l'altitude courante (`TECS::handle_alt_step`). Deux vols de l'avion, capteurs `--ideal`, ×2, armement après 5 s au sol au lieu de 60 (`FLIGHT_ARGS="--pre-arm-wait 5"`) :
+
+| PX4 v1.17.0 | Référence TECS / altitude à t = 5 s | Consigne de vitesse verticale | Vol |
+| --- | --- | --- | --- |
+| d'origine | 12,1 m / 150,3 m | −5 m/s jusqu'au décollage | FAIL : au sol à t = 37 s, aucun waypoint |
+| corrigé | 150,3 m / 150,3 m | 0 au sol, +3 à +5 m/s en montée | PASS : waypoints à 3,5 m, 23,6 m/s au moins |
+
+La cause décrite plus haut est confirmée. La CI et les campagnes gardent PX4 d'origine et le contournement de 60 s : le simulateur se teste contre le PX4 publié, pas contre une version modifiée.
+
 ## Suite proposée
-Ouvrir une issue PX4 avec ce scénario reproductible (simulateur maison, lockstep, décollage à t < 5 s). Correctif possible côté PX4 : réinitialiser le TECS quand `ref_alt` passe de NaN à une valeur finie. Décision à prendre par Thomas.
+PX4 a corrigé le défaut sur `main` le 3 décembre 2026 (PX4/PX4-Autopilot#29078 : le contrôleur appelle `handle_alt_step` dès que l'altitude de l'origine bouge, dans tous les modes). Le correctif n'est ni dans v1.17.0 ni dans v1.18.0, publiée le 24 novembre. Décision de Thomas (10 décembre) : préparer le texte sans le publier. Il demande le report de #29078 dans la branche 1.18, avec la reproduction ci-dessus : [`FA-SIM-002_issue_px4.md`](FA-SIM-002_issue_px4.md). La fiche reste ouverte tant que le projet vole sur une version de PX4 sans ce correctif ; le contournement de 60 s pourra disparaître avec la première version qui l'inclut.

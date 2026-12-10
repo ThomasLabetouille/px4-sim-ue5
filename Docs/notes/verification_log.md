@@ -101,3 +101,13 @@ Exigences SIM-DIS-001 et 002 commitées avant le code (SRS rév. F). Les tests u
 ## 2026-12-10 — SIM-FW-005 reformulée (FA-SIM-001 close)
 
 Décision de Thomas : reformuler. Le nouveau test compare la valeur propre spirale à l'approximation d'Etkin et Reid sur les mêmes coefficients, à ±10 % (tolérance de la fiche du 8 décembre). J'ai fait le calcul à la main en écrivant la révision G, avant le test : environ 0,082 s⁻¹ contre 0,0892, donc 8 à 9 % d'écart. La marge est mince ; je l'ai gardée telle qu'écrite dans la fiche plutôt que de l'élargir. Mutant ajouté : moment de roulis dû au lacet divisé par deux, la spirale devient stable (−0,022 s⁻¹) et le test échoue.
+
+## 2026-12-10 — FA-SIM-002 : cause confirmée, déjà corrigée chez PX4
+
+Reproduit d'abord avec PX4 d'origine, armé après 5 s : FAIL, référence TECS à 12 m pour une altitude de 150 m, consigne à −5 m/s, avion au sol à t = 37 s. Puis PX4 recompilé avec un correctif de 10 lignes : PASS sur le même vol. Je n'avais pas regardé `main` avant d'écrire le correctif : PX4 avait corrigé la même chose une semaine plus tôt (#29078). Le brouillon d'issue est devenu une demande de report dans la branche 1.18.
+
+Au passage, `run_flight_test.sh` transmet maintenant `FLIGHT_ARGS` au script de vol.
+
+## 2026-12-10 — S08 contre un vol jumeau
+
+SRS rév. H écrite avant le premier vol jumeau, seuils inchangés (3 m, 2 m) ; elle n'a été commitée qu'ensuite, dans un commit à part juste avant le code. Premier passage : PASS, 0,16 m d'écart d'altitude et 2,01 m d'écart horizontal ; les deux vols descendent à 2,5 m, ce qui confirme que l'ancien échec venait du GNSS. Le critère sait échouer : une copie du vol abaissée de 2,5 m après la panne donne 2,66 m et FAIL.

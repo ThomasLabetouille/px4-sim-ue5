@@ -6,5 +6,8 @@ Pannes injectées (temps simulé) : mag_on à 30.4 s, mag_off à 60.4 s
 
 | Critère | Verdict | Mesuré | Limite |
 | --- | --- | --- | --- |
-| max_drift_h | PASS | 1.70 m | ≤ 3.0 m |
-| min_alt | FAIL | 2.5 m | ≥ 3.0 m |
+| twin_drift_h | FAIL | 'no twin flight' | — |
+| twin_alt_change | FAIL | 'no twin flight' | — |
+
+- dérive horizontale vraie 1.9 m
+- altitude vraie minimale 2.5 m

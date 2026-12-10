@@ -61,7 +61,7 @@ Pièges déjà rencontrés :
 Airframe : `Config/px4/airframes/22050_px4simue5_aerosonde`. Pièges déjà rencontrés, dans l'ordre :
 - la station sol doit envoyer un heartbeat, sinon « No connection to the GCS » bloque l'armement (`NAV_DLL_ACT`) ;
 - PX4 refuse une mission d'avion sans atterrissage (`MIS_TKO_LAND_REQ`) ;
-- l'avion pique au début de la mission si on décolle dans la première minute (FA-SIM-002). La lecture du ULog avec pyulog (`tecs_status`, `vehicle_local_position.ref_alt`) a donné la cause en quelques minutes.
+- l'avion pique au début de la mission si on décolle dans la première minute (FA-SIM-002). La lecture du ULog avec pyulog (`tecs_status`, `vehicle_local_position.ref_alt`) a donné la cause en quelques minutes. Pour la confirmer : recompiler PX4 avec le correctif de `Config/px4/patches/`, et faire voler l'avion armé après 5 s (`FLIGHT_ARGS="--pre-arm-wait 5"`), avec et sans correctif. Avant d'écrire à PX4, regarder si `main` a déjà corrigé (ici, oui : #29078).
 
 ## Étape 8 — Unreal (commits suivants)
 
@@ -126,6 +126,8 @@ Dans cet ordre :
 À savoir expliquer : la différence entre ce que teste un scénario (la réaction de l'ensemble PX4 + simulateur) et ce que teste un test unitaire de panne (le crochet lui-même) ; pourquoi un critère doit être spécifique de la panne ; pourquoi PX4 traite la perte du GNSS différemment sur un avion.
 
 Pièges déjà rencontrés : un critère d'altitude qui mesurait l'erreur verticale du GNSS (S08) ; un attendu calqué sur le quadrirotor et faux pour l'avion (S02).
+
+Puis le vol jumeau (SRS rév. H) : même graine, même calendrier, aucune panne ; aligner les deux vols sur une phase (le début du stationnaire), pas sur le temps absolu, et comparer des déplacements comptés depuis le début de la panne. À savoir expliquer : pourquoi la soustraction retire l'erreur GNSS corrélée alors que les deux vols ne commencent pas au même instant (τ = 60 s, décalage de 0,76 s) ; ce qu'un seul couple de vols ne dit pas (la part de l'écart due à PX4 lui-même).
 
 ## Étape 13 — Vols en boucle fermée dans la CI (commit `d249a8d`)
 

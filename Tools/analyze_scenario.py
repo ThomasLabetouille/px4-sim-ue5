@@ -62,8 +62,34 @@ def nav_errors_at(truth, s, t):
     return out
 
 
-def judge(c, truth, ev, texts, s, ulog_status):
+def twin_window(c, truth, ev, twin):
+    """Fault flight and twin flight on the same time axis (aligned on hover_start), from c["from"] to
+    c["to"]. Returns the fault-flight samples and the twin truth interpolated at the matching times."""
+    if twin is None:
+        raise KeyError("no twin flight")
+    tw_truth, tw_ev = twin
+    shift = t_of("hover_start", tw_ev, tw_truth) - t_of("hover_start", ev, truth)
+    t0 = t_of(c["from"], ev, truth)
+    t1 = min(t_of(c["to"], ev, truth), float(tw_truth["t"][-1]) - shift)
+    m = window(truth, t0, t1)
+    tf = truth["t"][m]
+    tw = {k: np.interp(tf + shift, tw_truth["t"], tw_truth[k]) for k in ("pn", "pe", "pd")}
+    return m, tw, shift
+
+
+def judge(c, truth, ev, texts, s, ulog_status, twin=None):
     t = c["type"]
+    if t == "twin_drift_h":
+        m, tw, shift = twin_window(c, truth, ev, twin)
+        dn = (truth["pn"][m] - truth["pn"][m][0]) - (tw["pn"] - tw["pn"][0])
+        de = (truth["pe"][m] - truth["pe"][m][0]) - (tw["pe"] - tw["pe"][0])
+        v = float(np.max(np.hypot(dn, de)))
+        return v <= c["max"], f"{v:.2f} m (jumeau décalé de {shift:+.2f} s)", f"≤ {c['max']} m"
+    if t == "twin_alt_change":
+        m, tw, shift = twin_window(c, truth, ev, twin)
+        dz = (truth["pd"][m] - truth["pd"][m][0]) - (tw["pd"] - tw["pd"][0])
+        v = float(np.max(np.abs(dz)))
+        return v <= c["max"], f"{v:.2f} m (jumeau décalé de {shift:+.2f} s)", f"≤ {c['max']} m"
     if t == "px4_text":
         t0 = t_of(c["after"], ev, truth)
         hits = [x for x in texts if t0 <= x[0] <= t0 + c["within_s"] and re.search(c["pattern"], x[2])]
@@ -132,6 +158,9 @@ def info(c, truth, ev, s):
             e2 = s["ekf"][k] - s["truth"][k]
             txt += f", EKF2 {np.max(np.hypot(e2[:, 0], e2[:, 1])):.1f} m"
         return txt
+    if t == "min_alt":
+        m = window(truth, t_of(c["from"], ev, truth), t_of(c["to"], ev, truth))
+        return f"altitude vraie minimale {float(np.min(-truth['pd'][m])):.1f} m"
     if t == "impact_speed":
         cs = contacts(truth)
         return "contacts avec le sol : " + (", ".join(f"t={a:.1f} s à {b:.1f} m/s" for a, b in cs) if cs else "aucun")
@@ -140,6 +169,10 @@ def info(c, truth, ev, s):
 
 def main():
     d, scen_path = sys.argv[1], sys.argv[2]
+    twin = None
+    if len(sys.argv) > 3:  # twin flight without the fault (Docs/SRS.md, section 7, rev H)
+        with open(os.path.join(sys.argv[3], "events.json")) as f:
+            twin = (an.load_truth(sys.argv[3]), json.load(f).get("events", {}))
     with open(scen_path) as f:
         sc = json.load(f)
     with open(os.path.join(d, "events.json")) as f:
@@ -163,7 +196,7 @@ def main():
     rows, ok_all = [], True
     for c in sc.get("criteria", []):
         try:
-            ok, meas, lim = judge(c, truth, ev, texts, s, ulog_status)
+            ok, meas, lim = judge(c, truth, ev, texts, s, ulog_status, twin)
         except KeyError as e:
             ok, meas, lim = False, str(e), "—"
         ok_all &= bool(ok)

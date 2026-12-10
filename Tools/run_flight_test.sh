@@ -3,6 +3,7 @@
 #   Tools/run_flight_test.sh quad [speed]
 #   Tools/run_flight_test.sh plane [speed]
 # Exits non-zero when the flight or one of its criteria fails.
+# FLIGHT_ARGS="--pre-arm-wait 5" is passed to px4_flight_test.py.
 # DIS_PORT=3000 also sends DIS Entity State PDUs to that local port and checks them (SIM-DIS-002).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,7 +27,7 @@ HOST=$!
 sleep 1
 PX4_SIM_SPEED_FACTOR="$SPEED" bash "$ROOT/Tools/run_px4_sitl.sh" "$AIRFRAME" > "$LOGS/px4.log" 2>&1 &
 PX4=$!
-python3 "$ROOT/Tools/px4_flight_test.py" --vehicle "$VEH" --out "$LOGS/events.json" ${SCENARIO:+--scenario "$SCENARIO"} \
+python3 "$ROOT/Tools/px4_flight_test.py" --vehicle "$VEH" --out "$LOGS/events.json" ${SCENARIO:+--scenario "$SCENARIO"} ${FLIGHT_ARGS:-} \
     --timeout-scale "$(python3 -c "print(max(1.0, 1.0/$SPEED))")" > "$LOGS/test.log" 2>&1
 STATUS=$?
 kill $HOST $PX4 2>/dev/null; sleep 1; kill -9 $HOST $PX4 2>/dev/null

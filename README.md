@@ -51,7 +51,7 @@ Le résultat est négatif. Le roulis rejoué passe, mais ses deux mutants aussi 
 
 ## Pannes
 
-Huit scénarios (`Config/scenarios/`) injectent une panne en vol par le même canal que le poste instructeur : perte et saut du GNSS, moteur arrêté, Pitot bouché, perturbation magnétique, vent et turbulence. Chacun a des critères écrits avant son premier vol. Six passent. Sur l'avion, PX4 ne signale pas la perte du GNSS : il finit sa mission à l'estime et retrouve sa position à 11 m près au bout d'une minute. Le critère d'altitude du scénario magnétique mesurait en fait l'erreur verticale du GNSS. Les deux échecs sont gardés et expliqués dans [`Docs/notes/fault_scenarios.md`](Docs/notes/fault_scenarios.md).
+Huit scénarios (`Config/scenarios/`) injectent une panne en vol par le même canal que le poste instructeur : perte et saut du GNSS, moteur arrêté, Pitot bouché, perturbation magnétique, vent et turbulence. Chacun a des critères écrits avant son premier vol. Sept passent. Sur l'avion, PX4 ne signale pas la perte du GNSS : il finit sa mission à l'estime et retrouve sa position à 11 m près au bout d'une minute ; cet échec est gardé. Le scénario magnétique échouait sur un plancher d'altitude qui mesurait en fait l'erreur verticale du GNSS ; il se compare maintenant à un vol jumeau sans panne, même graine et même calendrier, et passe (0,16 m d'écart d'altitude, quand les deux vols descendent tous deux à 2,5 m). Détails dans [`Docs/notes/fault_scenarios.md`](Docs/notes/fault_scenarios.md).
 
 ## Lancer
 
@@ -117,7 +117,7 @@ Les exigences sont dans [`Docs/SRS.md`](Docs/SRS.md), avec leurs tolérances fix
 Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md) et dans les fiches d'anomalie :
 
 - [FA-SIM-001](Docs/anomalies/FA-SIM-001.md), close : le jeu de coefficients de l'Aerosonde donne une spirale instable de constante de temps 11 s. C'est une propriété des données, le critère Clβ·Cnr − Cnβ·Clr est négatif. L'exigence demande maintenant que la spirale du modèle tombe à 10 % de l'approximation calculée sur ces coefficients (8,9 % mesurés).
-- [FA-SIM-002](Docs/anomalies/FA-SIM-002.md), ouverte : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4 ; le test attend 60 s au sol en contournement.
+- [FA-SIM-002](Docs/anomalies/FA-SIM-002.md), ouverte : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4, puis confirmée en recompilant PX4 avec un correctif de quelques lignes : armé après 5 s, l'avion pique avec PX4 d'origine et finit sa mission avec le correctif. PX4 a corrigé le défaut sur `main` le 3 décembre 2026 (#29078), mais pas encore dans une version publiée ; le test attend toujours 60 s au sol.
 - [FA-SIM-003](Docs/anomalies/FA-SIM-003.md), close : un avertissement de PX4 au démarrage, qu'il levait lui-même ensuite, faisait échouer SIM-PX4-003 un vol sur deux. L'exigence porte maintenant sur l'état au moment de l'armement (révision B de la SRS).
 - [FA-SIM-004](Docs/anomalies/FA-SIM-004.md), close : latence GNSS non déclarée à l'EKF2, voir plus haut.
 - [FA-SIM-005](Docs/anomalies/FA-SIM-005.md), ouverte : validation sim/réel non concluante sur les vols de l'avion A.

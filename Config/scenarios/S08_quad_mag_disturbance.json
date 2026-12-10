@@ -33,14 +33,27 @@
   },
   "criteria": [
     {
-      "type": "max_drift_h",
+      "type": "twin_drift_h",
       "max": 3.0,
       "from": "fault:mag_on",
       "to": "end"
     },
     {
+      "type": "twin_alt_change",
+      "max": 2.0,
+      "from": "fault:mag_on",
+      "to": "end"
+    }
+  ],
+  "twin": true,
+  "info": [
+    {
+      "type": "drift_h",
+      "from": "fault:mag_on",
+      "to": "end"
+    },
+    {
       "type": "min_alt",
-      "min": 3.0,
       "from": "fault:mag_on",
       "to": "end"
     }

@@ -1,0 +1,41 @@
+diff --git a/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.cpp b/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.cpp
+index 0b4807b..3ff4d2f 100644
+--- a/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.cpp
++++ b/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.cpp
+@@ -567,13 +567,23 @@ void FwLateralLongitudinalControl::updateWind() {
+ 
+ void FwLateralLongitudinalControl::updateAltitudeAndHeightRate() {
+ 	float ref_alt{0.f};
+-	if (_local_pos.z_global && PX4_ISFINITE(_local_pos.ref_alt)) {
++	const bool ref_alt_valid = _local_pos.z_global && PX4_ISFINITE(_local_pos.ref_alt);
++
++	if (ref_alt_valid) {
+ 		ref_alt = _local_pos.ref_alt;
+ 	}
+ 
+ 	_long_control_state.altitude_msl = -_local_pos.z + ref_alt; // Altitude AMSL in meters
+ 	_long_control_state.height_rate = -_local_pos.vz;
+ 
++	if (ref_alt_valid && !_ref_alt_valid) {
++		// The altitude jumps from local to AMSL when the EKF sets its global origin: restart the TECS
++		// altitude reference from the new value instead of letting it climb there at the maximum rate.
++		_tecs.handle_alt_step(_long_control_state.altitude_msl, _long_control_state.height_rate);
++	}
++
++	_ref_alt_valid = ref_alt_valid;
++
+ }
+ 
+ void FwLateralLongitudinalControl::updateAttitude() {
+diff --git a/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.hpp b/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.hpp
+index 6985edc..78f5d71 100644
+--- a/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.hpp
++++ b/src/modules/fw_lateral_longitudinal_control/FwLateralLongitudinalControl.hpp
+@@ -176,6 +176,7 @@ private:
+ 
+ 	hrt_abstime _last_time_loop_ran{};
+ 	uint8_t _z_reset_counter{UINT8_C(0)};
++	bool _ref_alt_valid{false};
+ 	uint64_t _time_airspeed_last_valid{UINT64_C(0)};
+ 	float _air_density{atmosphere::kAirDensitySeaLevelStandardAtmos};
+ 	// Smooths changes in the altitude tracking error time constant value

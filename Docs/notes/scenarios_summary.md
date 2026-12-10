@@ -9,4 +9,4 @@
 | S05_plane_engine_failure | PASS | — |
 | S06_plane_pitot_blocked | PASS | — |
 | S07_plane_wind_turbulence | PASS | — |
-| S08_quad_mag_disturbance | FAIL | min_alt (2.5 m) |
+| S08_quad_mag_disturbance | PASS | — (rév. H, vol jumeau) |
