@@ -1,6 +1,7 @@
 # PX4 Sim UE5
 
 [![ci](https://github.com/ThomasLabetouille/px4-sim-ue5/actions/workflows/ci.yml/badge.svg)](https://github.com/ThomasLabetouille/px4-sim-ue5/actions/workflows/ci.yml)
+[![closed-loop](https://github.com/ThomasLabetouille/px4-sim-ue5/actions/workflows/closed_loop.yml/badge.svg)](https://github.com/ThomasLabetouille/px4-sim-ue5/actions/workflows/closed_loop.yml)
 
 Simulateur de drone en C++20, quadrirotor et avion à voilure fixe, piloté par l'autopilote PX4 v1.17.0 en SITL et affiché par Unreal Engine 5.8.
 
@@ -15,6 +16,7 @@ La physique, les capteurs et le pont MAVLink sont à moi : aucune ligne d'AirSim
 - **Capteurs réalistes** (bruit, biais qui dérivent, erreur GNSS corrélée) : 5 vols du quad et 2 de l'avion sur des graines différentes, toutes les exigences tenues. Le quad se pose entre 0,4 et 1,1 m de son départ.
 - **Mon estimateur de navigation en direct** : le filtre de Kalman de [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation) tourne à côté de l'EKF2 de PX4, sur les mêmes mesures, en 13 à 16 µs par échantillon IMU.
 - Tous ces vols tournent à deux fois le temps réel.
+- **CI GitHub en boucle fermée** ([`closed_loop.yml`](.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, PX4 v1.17.0 (compilé une fois, puis pris dans le cache) vole le quad et l'avion et passe cinq scénarios de pannes. Un critère en échec fait échouer le job.
 - **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
 - **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
 
@@ -27,9 +29,6 @@ Avec des capteurs réalistes, un drone ne va pas là où on lui dit d'aller : il
 En stationnaire, PX4 garde son estimation à moins de 15 cm de la consigne, mais le quad s'en écarte de 0,6 à 1,5 m : l'EKF2 suit l'erreur GNSS injectée avec 1,4 à 2 s de retard, sans pouvoir la distinguer d'un vrai déplacement. Il annonce pourtant un écart type de 0,2 m, quand son erreur réelle va jusqu'à 1 m : modéliser le bruit GNSS comme blanc alors qu'il est corrélé le rend trop confiant. Détails et chiffres dans [`Docs/notes/navigation_realistic_sensors.md`](Docs/notes/navigation_realistic_sensors.md).
 
 La même analyse a trouvé un défaut que les premiers vols laissaient passer ([FA-SIM-004](Docs/anomalies/FA-SIM-004.md)) : PX4 en SITL attend une latence GNSS de 10 ms, mon modèle de récepteur en applique 120. L'estimation de l'avion avait 115 ms de retard, soit 3 m à 25 m/s. Les airframes déclarent maintenant la bonne latence, et SIM-PX4-012 vérifie à chaque vol que ce contrat tient.
-
-- **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
-- **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
 
 ## Mon estimateur à côté de l'EKF2
 
@@ -65,6 +64,8 @@ HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 1       # vol complet du qu
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2      # vol de l'avion à x2
 bash Tools/monte_carlo.sh quad 2 2 3 4 5 6                   # capteurs réalistes, 5 graines, résumé dans logs/montecarlo-*
 ```
+
+`run_flight_test.sh` et `run_scenarios.sh` sortent en erreur si un critère échoue ; la CI s'en sert.
 
 L'analyse de navigation demande `numpy`, `pyulog` et, pour les figures, `matplotlib`.
 
@@ -126,8 +127,8 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 - Mon filtre est réglé sur le vrai modèle d'erreur du simulateur ; reste à mesurer ce que coûte un réglage faux, et à le confronter aux pannes (perte et saut de GNSS).
 - Un QTG concluant : il faut des vols faits pour ça (manœuvres dédiées, actionneurs à 50 Hz, tension de batterie, avion pesé) ; et un critère de gain pour QTG-04.
 - Le rejeu des vols réels en 3D dans Unreal (lecture de l'état EKF2 sur une ligne de temps).
-- Sortie DIS, géoréférencement Cesium. Pour les pannes : injection native de PX4 en seconde source, vol jumeau sans panne pour des critères spécifiques, scénarios en CI.
-- La CI GitHub compile et teste SimCore et NavEst ; le vol en boucle fermée avec PX4 n'y tourne pas encore ([`closed_loop.yml`](.github/workflows/closed_loop.yml), déclenchement manuel, jamais exécuté).
+- Sortie DIS, géoréférencement Cesium. Pour les pannes : injection native de PX4 en seconde source, vol jumeau sans panne pour des critères spécifiques.
+- En CI, un seul vol par configuration et capteurs idéaux pour les vols de mission ; les Monte Carlo en capteurs réalistes restent locaux.
 
 ## Sources
 

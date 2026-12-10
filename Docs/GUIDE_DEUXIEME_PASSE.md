@@ -125,6 +125,21 @@ Dans cet ordre :
 
 Pièges déjà rencontrés : un critère d'altitude qui mesurait l'erreur verticale du GNSS (S08) ; un attendu calqué sur le quadrirotor et faux pour l'avion (S02).
 
+## Étape 13 — Vols en boucle fermée dans la CI (commit `d249a8d`)
+
+Dans cet ordre :
+1. faire sortir les scripts de vol en erreur quand un critère échoue (`run_flight_test.sh`, `run_scenarios.sh`), et le vérifier à la main avant d'écrire une ligne de YAML : un vol qui passe donne 0, un scénario qui échoue donne 1 ;
+2. compiler PX4 sur une machine propre (un conteneur Ubuntu 24.04 suffit), puis vérifier qu'un vol complet tourne avec seulement `build/px4_sitl_default/bin` et `etc` : c'est ce qui ira dans le cache ;
+3. le workflow : un job qui compile PX4 si le cache est vide, puis des jobs de vol en parallèle qui restaurent le cache et échouent si le cache manque ;
+4. les contrôles qui prouvent que la CI peut virer au rouge : sans PX4, un vol et un scénario doivent échouer ; un vol réussi dont on fausse la vérité doit échouer (`Tools/check_flight_gate.py`).
+
+À savoir expliquer : pourquoi un job vert ne prouve rien tant qu'on ne l'a pas vu rouge ; ce que contient le cache et pourquoi la clé porte la version de PX4 et celle d'Ubuntu ; pourquoi S02 et S08 ne sont pas dans la CI ; ce que le lockstep garantit sur un runner lent (le vol est le même, il dure plus longtemps) et ce qu'il ne garantit pas (PX4 n'est pas déterministe d'un vol à l'autre).
+
+Pièges déjà rencontrés :
+- `run_flight_test.sh` finissait par un `echo` et sortait donc toujours avec 0 : le premier workflow aurait été vert avec des critères en échec ;
+- `git clone --recursive --shallow-submodules` casse le build de PX4 (les commits épinglés ne sont pas les pointes des sous-modules) : cloner sans sous-modules et laisser le build initialiser les siens ;
+- un agent n'a pas le droit d'écrire dans `.github/workflows` : la copie du fichier se fait à la main.
+
 ## Suite
 
-Restent la CI en boucle fermée avec PX4, la sortie DIS, Cesium et le rejeu 3D. Ils se font directement dans la deuxième passe.
+Restent la sortie DIS, Cesium et le rejeu 3D. Ils se font directement dans la deuxième passe.

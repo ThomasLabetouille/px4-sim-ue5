@@ -83,3 +83,12 @@ S02 et S08 échouent (voir `notes/fault_scenarios.md`). S02 : j'attendais de PX4
 ## 2026-12-09 — Test d'actionneur en panne
 
 Premier lancement de SIM-FLT-002 : gaz résiduel de 2,9e-6 au lieu de < 1e-6 après 0,5 s. Le servo a une constante de temps de 40 ms ; partant du gaz de trim (0,77), il reste 0,77·e^(−12,5). Seuil du test corrigé à 1e-4, sans changement du code testé.
+
+## 2026-12-09 — `run_flight_test.sh` sortait toujours en succès
+
+En préparant la CI en boucle fermée : le script finissait par un `echo`, donc avec le code 0, quel que soit le verdict de `analyze_flight.py`. Le premier `closed_loop.yml`, jamais lancé, aurait été vert avec des critères en échec. Le script sort maintenant en erreur si le vol scripté ou un critère échoue (sauf en mode scénario, où c'est `run_scenarios.sh` qui juge, et qui sort lui aussi en erreur si un scénario échoue). Vérifié dans les deux sens : S08, échec connu, donne 1 ; un vol quad passé, dont j'abaisse l'altitude vraie d'un mètre dans une copie du journal, échoue sur SIM-PX4-004 (`Tools/check_flight_gate.py`, lancé à chaque passage de la CI).
+
+## 2026-12-09 — PX4 en CI : `--shallow-submodules`
+
+Premier essai de compilation de PX4 avec `git clone --recursive --shallow-submodules` : échec, `src/drivers/gps/devices doesn't contain commit 0b96958`. Un sous-module cloné en profondeur 1 n'a que la pointe de sa branche, et PX4 épingle un autre commit. Le clone se fait maintenant sans sous-modules ; le build de PX4 initialise lui-même ceux dont la cible SITL a besoin.
+

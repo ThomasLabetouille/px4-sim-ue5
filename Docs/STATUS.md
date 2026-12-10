@@ -2,6 +2,8 @@
 
 Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (28 cas), `navest_tests` (3 cas), `navest_alloc_test`. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
+CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, vol quad et vol avion en capteurs `--ideal`, scénarios S01, S03, S04, S05 et S06, à ×2. Premier passage le 10 décembre 2026 (run 48544872448, commit `d249a8d`) : les 6 jobs verts, de 2,2 à 5,9 min ; PX4 compilé en 2,6 min, puis pris dans le cache.
+
 | Exigence | Verdict | Mesuré | Preuve |
 | --- | --- | --- | --- |
 | SIM-CORE-001 | PASS | SimCore compile sans Unreal ni PX4 | CI GitHub |
@@ -28,9 +30,9 @@ Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (28 c
 | SIM-PX4-001 | PASS | PX4 se connecte, 0 à 1 dépassement de délai sur 33 000 échanges | `logs/*/host.log` |
 | SIM-PX4-002 | A | contrat lockstep écrit d'après `SimulatorMavlink.cpp` | `px4_bridge.hpp` |
 | SIM-PX4-003 | PASS | 0 avertissement après les contrôles pré-vol, sur les 9 vols ; transitoires de démarrage listés | `report.md`, [FA-SIM-003](anomalies/FA-SIM-003.md) |
-| SIM-PX4-004 | PASS | 0,028 m horizontal, 0,097 m vertical | quad `--ideal` |
-| SIM-PX4-005 | PASS | 4 waypoints à 0,22 m, atterrissage à 0,007 m | quad `--ideal` |
-| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,9 m | avion `--ideal`, contournement FA-SIM-002 |
+| SIM-PX4-004 | PASS | 0,028 m horizontal, 0,097 m vertical | quad `--ideal`, CI `closed-loop` |
+| SIM-PX4-005 | PASS | 4 waypoints à 0,22 m, atterrissage à 0,007 m | quad `--ideal`, CI `closed-loop` |
+| SIM-PX4-006 | PASS | waypoints à 3,5 m, cercle d'attente centré à 5,9 m | avion `--ideal`, contournement FA-SIM-002, CI `closed-loop` |
 | SIM-PX4-007 | PASS | les 9 vols à ×2 | `report.md` |
 | SIM-PX4-008 | PASS | atterrissage à 0,29–1,12 m, waypoints à 1,12 m au pire | quad réaliste, graines 2–6 |
 | SIM-PX4-009 | PASS | suivi ≤ 0,147 m (H), ≤ 0,216 m (V) ; résidu de navigation 0,140–0,176 m RMS | idem, [note](notes/navigation_realistic_sensors.md) |
@@ -49,7 +51,7 @@ Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (28 c
 | QTG-04 | PASS, test non valide | 75 % de variance de p expliquée ; les deux mutants passent aussi | [mutants](qtg/mutants.md) |
 | SIM-FLT-001 | PASS | mesures identiques au bit près hors panne, décalées exactement de la panne pendant | `test_sensors_simulator.cpp` |
 | SIM-FLT-002 | PASS | lecture du Pitot figée puis rendue ; moteur en panne à zéro sous plein gaz | idem |
-| SIM-SCN-001 à 008 | 6 PASS, 2 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 : critère d'altitude non spécifique de la panne | [note](notes/fault_scenarios.md) |
+| SIM-SCN-001 à 008 | 6 PASS, 2 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 : critère d'altitude non spécifique de la panne | [note](notes/fault_scenarios.md) ; S01, S03 à S06 en CI |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 

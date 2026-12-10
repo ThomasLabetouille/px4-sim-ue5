@@ -45,4 +45,4 @@ Le script de vol place chaque panne par rapport à une phase du vol (« 10 s apr
 
 - Un seul vol par scénario. Les critères binaires ne disent rien de la marge.
 - Les pannes sont celles du simulateur. L'injection native de PX4 (`SYS_FAILURE_EN`, `failure gps off`), prévue au plan comme seconde source indépendante, n'est pas utilisée.
-- Les scénarios ne tournent pas en CI : il faut PX4 compilé (point suivant du plan).
+- S01, S03, S04, S05 et S06 tournent dans la CI à chaque push qui touche au code (`closed_loop.yml`). S02 et S08 n'y sont pas : ce sont des échecs connus, et la CI doit pouvoir passer au rouge sur un échec nouveau.
