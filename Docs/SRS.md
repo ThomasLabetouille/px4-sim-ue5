@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision E, 9 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision F, 10 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -132,6 +132,15 @@ Les critères des scénarios ont été écrits avant leur première exécution. 
 | SIM-IG-001 | Unreal ne calcule aucune physique : il reçoit l'état du host et l'affiche. | I | revue du plugin |
 | SIM-IG-002 | Le rendu à 30 ou 144 FPS ne change pas la trajectoire (elle est calculée par le host). | A | architecture host / IG |
 
+## 9. Sortie DIS
+
+L'hôte peut diffuser l'état vrai de l'appareil en Entity State PDU (IEEE 1278.1-2012, DIS version 7), pour qu'un autre simulateur ou un outil d'analyse DIS le voie. Option `--dis HÔTE:PORT` de `simcore_px4_headless`, désactivée par défaut. Position et vitesse en ECEF (WGS84), orientation en angles d'Euler ψ, θ, φ du corps par rapport à l'ECEF (ordre z-y-x, comme le définit la norme).
+
+| ID | Exigence | Méthode | Vérifiée par |
+| --- | --- | --- | --- |
+| SIM-DIS-001 | Le PDU fait 144 octets, en gros-boutiste, en-tête version 7, type 1, famille 1. Relu octet par octet, il rend la position ECEF de SimCore à 1 mm près, la vitesse à 1 mm/s près, et des angles qui reconstruisent les axes du corps à 1e-6 rad près. Cas calculés à la main : à (0°, 0°), en palier cap à l'est, (ψ, θ, φ) = (90°, 0°, −90°) ; cap au nord à 45° de latitude, (ψ, θ, φ) = (180°, −45°, 180°) à 1e-6 rad près. | T | `Interop/tests/test_dis.cpp` |
+| SIM-DIS-002 | En vol (quad, `--ideal`, ×2), un décodeur indépendant (Open-DIS pour Python) reçoit un PDU toutes les 50 ms de temps simulé (écart ≤ 2 µs, la résolution de l'horodatage DIS) ; la position décodée, ramenée dans le repère NED du départ, est à 1 cm au plus de la vérité du journal à l'instant du PDU ; aucun PDU perdu. | T | `Tools/dis_check.py` |
+
 ## Historique
 
 | Révision | Date | Changements |
@@ -141,3 +150,4 @@ Les critères des scénarios ont été écrits avant leur première exécution. 
 | C | 9 décembre 2026 | Section 5, estimateur embarqué : SIM-NAV-001 à 006. SIM-PX4-012 : critère de retard jugé seulement quand la mesure le résout, d'après son erreur type (voir `notes/verification_log.md`). |
 | D | 9 décembre 2026 | Section 6, mini-QTG (QTG-01 à 04) : référence, méthode, règles d'extraction et tolérances, écrites avant la comparaison au vol de validation. |
 | E | 9 décembre 2026 | Section 7, pannes : SIM-FLT-001 et 002, scénarios SIM-SCN-001 à 008. |
+| F | 10 décembre 2026 | Section 9, sortie DIS : SIM-DIS-001 et 002. |
