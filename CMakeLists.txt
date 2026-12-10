@@ -36,6 +36,7 @@ if(PX4SIM_BUILD_TESTS)
 endif()
 
 add_subdirectory(SimCore)
+add_subdirectory(Interop)
 if(PX4SIM_BUILD_NAVEST)
   find_package(Eigen3 3.3 REQUIRED NO_MODULE)
   add_subdirectory(NavEst)

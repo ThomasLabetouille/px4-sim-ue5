@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutation check for SimCore and NavEst: each mutant is a deliberate bug that the unit tests MUST catch.
+"""Mutation check for SimCore, NavEst and Interop: each mutant is a deliberate bug that the unit tests MUST catch.
 
 Copies the repository to a temporary directory, applies one mutation at a time, rebuilds and runs
 the unit tests of the module it touches. A mutant that survives (tests still pass) means a test that cannot fail: the script
@@ -41,9 +41,19 @@ MUTANTS = [
      "delayed fusion horizon"),
     ("NavEst/src/nav_runner.cpp", "        e.predict(s.dth, s.dv, s.dt);\n        t = s.t;", "        t = s.t;",
      "output predictor"),
+    # Interop (DIS output)
+    ("Interop/src/dis.cpp", "e.theta = -std::asin", "e.theta = std::asin",
+     "DIS pitch angle sign"),
+    ("Interop/src/dis.cpp", "s.q_nb.toMatrix().transpose() * r_ne", "s.q_nb.toMatrix().transpose()",
+     "DIS orientation relative to NED instead of ECEF"),
+    ("Interop/src/dis.cpp", "u8(static_cast<uint8_t>(v >> 8)); u8(static_cast<uint8_t>(v));",
+     "u8(static_cast<uint8_t>(v)); u8(static_cast<uint8_t>(v >> 8));", "DIS byte order (16-bit fields)"),
+    ("Interop/src/dis.cpp", "return static_cast<uint32_t>(u << 1);", "return static_cast<uint32_t>(u);",
+     "DIS timestamp not shifted"),
 ]
 TESTS = {"SimCore": [["SimCore", "simcore_tests"]],
-         "NavEst": [["NavEst", "navest_tests"], ["NavEst", "navest_alloc_test"]]}
+         "NavEst": [["NavEst", "navest_tests"], ["NavEst", "navest_alloc_test"]],
+         "Interop": [["Interop", "interop_tests"]]}
 
 
 def run(cmd, cwd):
@@ -62,6 +72,15 @@ def main():
     if r.returncode != 0:
         print(r.stdout)
         return 2
+    # The unmutated code must pass every test first: a test that already fails would "kill" any mutant.
+    b = run(["cmake", "--build", build], tmp)
+    if b.returncode != 0:
+        print(b.stdout)
+        return 2
+    for exe in [e for group in TESTS.values() for e in group]:
+        if run([os.path.join(build, *exe)], tmp).returncode != 0:
+            print(f"[ERROR] {'/'.join(exe)} fails on the unmutated code")
+            return 2
     survivors = 0
     for path, before, after, what in MUTANTS:
         f = os.path.join(src, path)

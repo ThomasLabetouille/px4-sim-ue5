@@ -140,6 +140,18 @@ Pièges déjà rencontrés :
 - `git clone --recursive --shallow-submodules` casse le build de PX4 (les commits épinglés ne sont pas les pointes des sous-modules) : cloner sans sous-modules et laisser le build initialiser les siens ;
 - un agent n'a pas le droit d'écrire dans `.github/workflows` : la copie du fichier se fait à la main.
 
+## Étape 14 — Sortie DIS
+
+Dans cet ordre :
+1. les exigences et leurs cas calculés à la main (SRS rév. F, commitée seule) : à l'équateur cap à l'est, puis à 45° de latitude cap au nord ; faire le calcul sur papier avec les vecteurs nord, est et bas exprimés en ECEF ;
+2. l'encodeur, dans une bibliothèque sans réseau (`Interop/`), et un test qui relit les octets à la main, aux décalages de la norme, sans passer par l'encodeur ;
+3. les mutants dans `mutation_check.py`, avant de brancher l'hôte ;
+4. l'envoi dans l'hôte, puis la vérification en vol avec un décodeur qui n'est pas le tien (Open-DIS) et une conversion ECEF → NED réécrite en Python.
+
+À savoir expliquer : pourquoi le repère NED plat de SimCore se plonge rigidement dans l'ECEF au point de départ, et pourquoi vitesse et attitude tournent donc avec la matrice du départ et pas celle de la position courante ; l'ordre z-y-x des angles DIS et la matrice C = Rx(φ) Ry(θ) Rz(ψ) ; l'horodatage relatif (unités de 3600/2³¹ s depuis le début de l'heure, bit de poids faible à 0) ; pourquoi la vitesse et les angles en float32 suffisent alors que la position ECEF demande des float64.
+
+Pièges déjà rencontrés : le premier PDU parti à t = 1 ms, hors de la grille des 50 ms ; un `pkill -f` dans un script de vol tue aussi tout shell dont la ligne de commande contient le même nom.
+
 ## Suite
 
-Restent la sortie DIS, Cesium et le rejeu 3D. Ils se font directement dans la deuxième passe.
+Restent Cesium (il faut d'abord installer Cesium for Unreal dans UE 5.8) et le rejeu 3D. Ils se font directement dans la deuxième passe.

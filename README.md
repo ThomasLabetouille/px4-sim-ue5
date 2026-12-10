@@ -17,6 +17,7 @@ La physique, les capteurs et le pont MAVLink sont à moi : aucune ligne d'AirSim
 - **Mon estimateur de navigation en direct** : le filtre de Kalman de [drone-nav-estimation](https://github.com/ThomasLabetouille/drone-nav-estimation) tourne à côté de l'EKF2 de PX4, sur les mêmes mesures, en 13 à 16 µs par échantillon IMU.
 - Tous ces vols tournent à deux fois le temps réel.
 - **CI GitHub en boucle fermée** ([`closed_loop.yml`](.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, PX4 v1.17.0 (compilé une fois, puis pris dans le cache) vole le quad et l'avion et passe cinq scénarios de pannes. Un critère en échec fait échouer le job.
+- **Sortie DIS** : avec `--dis HÔTE:PORT`, l'hôte diffuse l'état vrai en Entity State PDU (DIS 7), toutes les 50 ms de temps simulé. Relus par Open-DIS, un décodeur qui n'a rien à voir avec mon code, les PDU d'un vol du quad tombent à 2 mm au plus de la vérité.
 - **Modèle de vol vérifié** : trim, linéarisation et modes propres. L'oscillation d'incidence, la phugoïde et le roulis tombent à 1 %, 10 % et 0,8 % de leurs approximations analytiques (QTG-05).
 - **Unreal** : vue poursuite, vue de dessus et vue station sol, trajectoire vraie en orange, estimation EKF2 de PX4 en vert. Le clavier sert de poste instructeur : gel, coupure GNSS, rafale de vent.
 
@@ -62,12 +63,13 @@ bash Tools/build_linux.sh                                    # SimCore, NavEst, 
 ~/px4sim-build/NavEst/navest_tests                           # tests de l'estimateur (~20 s)
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 1       # vol complet du quad, rapport dans logs/
 HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2      # vol de l'avion à x2
+DIS_PORT=3000 HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 2   # idem, avec sortie DIS vérifiée
 bash Tools/monte_carlo.sh quad 2 2 3 4 5 6                   # capteurs réalistes, 5 graines, résumé dans logs/montecarlo-*
 ```
 
 `run_flight_test.sh` et `run_scenarios.sh` sortent en erreur si un critère échoue ; la CI s'en sert.
 
-L'analyse de navigation demande `numpy`, `pyulog` et, pour les figures, `matplotlib`.
+L'analyse de navigation demande `numpy`, `pyulog` et, pour les figures, `matplotlib`. La vérification DIS demande `opendis`.
 
 Le mini-QTG, avec les deux journaux de l'avion A téléchargés depuis review.px4.io (liens dans `Tools/qtg/campaign.py`) :
 
@@ -93,6 +95,7 @@ QGroundControl se connecte normalement sur UDP 14550.
 SimCore/        bibliothèque C++20 sans dépendance : maths, repères, corps rigide RK4, véhicules,
                 atmosphère, capteurs, vent, trim et analyse modale. Tests dans SimCore/tests.
 NavEst/         estimateur embarqué : filtre de drone-nav-estimation (Eigen) et adaptateur temps réel
+Interop/        sorties vers d'autres simulateurs : Entity State PDU DIS calculé depuis la vérité
 PX4Link/        pont MAVLink en lockstep (TCP 4560), protocole host/IG, exécutable simcore_px4_headless
 Unreal/         projet UE 5.8 et plugin DroneSimIG (affichage, HUD, poste instructeur)
 Config/         véhicules en JSON (chaque valeur avec sa source, dont l'avion A identifié en vol)
@@ -109,7 +112,7 @@ La séparation host / IG est décrite dans [`Docs/adr/0002-host-ig-separation.md
 
 Les exigences sont dans [`Docs/SRS.md`](Docs/SRS.md), avec leurs tolérances fixées avant les calculs (l'historique Git le montre). Chaque vol scripté produit un `report.md` qui les reprend une par une.
 
-`Tools/mutation_check.py` introduit 12 bugs volontaires dans SimCore et NavEst (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS, biais GNSS absent du modèle de mesure, horizon retardé supprimé…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
+`Tools/mutation_check.py` introduit 16 bugs volontaires dans SimCore, NavEst et la sortie DIS (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS, biais GNSS absent du modèle de mesure, horizon retardé supprimé, orientation DIS rapportée au NED au lieu de l'ECEF…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
 
 Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md) et dans les fiches d'anomalie :
 
@@ -127,7 +130,9 @@ Les vols avec capteurs réalistes séparent les graines de mise au point (1) et 
 - Mon filtre est réglé sur le vrai modèle d'erreur du simulateur ; reste à mesurer ce que coûte un réglage faux, et à le confronter aux pannes (perte et saut de GNSS).
 - Un QTG concluant : il faut des vols faits pour ça (manœuvres dédiées, actionneurs à 50 Hz, tension de batterie, avion pesé) ; et un critère de gain pour QTG-04.
 - Le rejeu des vols réels en 3D dans Unreal (lecture de l'état EKF2 sur une ligne de temps).
-- Sortie DIS, géoréférencement Cesium. Pour les pannes : injection native de PX4 en seconde source, vol jumeau sans panne pour des critères spécifiques.
+- Géoréférencement Cesium dans Unreal : Cesium for Unreal n'est pas encore installé dans mon UE 5.8. L'IG reçoit déjà la latitude, la longitude et l'altitude du départ dans chaque paquet d'état.
+- DIS : un seul type de PDU (Entity State), pas de réception d'entités extérieures, catégorie d'entité laissée à « autre ».
+- Pour les pannes : injection native de PX4 en seconde source, vol jumeau sans panne pour des critères spécifiques.
 - En CI, un seul vol par configuration et capteurs idéaux pour les vols de mission ; les Monte Carlo en capteurs réalistes restent locaux.
 
 ## Sources

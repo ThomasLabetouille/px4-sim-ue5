@@ -1,6 +1,6 @@
 # État de vérification — 9 décembre 2026
 
-Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (28 cas), `navest_tests` (3 cas), `navest_alloc_test`. Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
+Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (31 cas), `navest_tests` (3 cas), `navest_alloc_test`, `interop_tests` (4 cas). Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
 CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, vol quad et vol avion en capteurs `--ideal`, scénarios S01, S03, S04, S05 et S06, à ×2. Premier passage le 10 décembre 2026 (run 48544872448, commit `d249a8d`) : les 6 jobs verts, de 2,2 à 5,9 min ; PX4 compilé en 2,6 min, puis pris dans le cache.
 
@@ -52,10 +52,12 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | SIM-FLT-001 | PASS | mesures identiques au bit près hors panne, décalées exactement de la panne pendant | `test_sensors_simulator.cpp` |
 | SIM-FLT-002 | PASS | lecture du Pitot figée puis rendue ; moteur en panne à zéro sous plein gaz | idem |
 | SIM-SCN-001 à 008 | 6 PASS, 2 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 : critère d'altitude non spécifique de la panne | [note](notes/fault_scenarios.md) ; S01, S03 à S06 en CI |
+| SIM-DIS-001 | PASS | 144 octets ; sur 2000 états tirés au hasard : position à 4,7e-9 m, vitesse à 1,8e-6 m/s, axes du corps à 2,0e-7 rad ; les deux cas calculés à la main à 1e-6 rad | `test_dis.cpp` |
+| SIM-DIS-002 | PASS | quad `--ideal` ×2 : 2646 PDU décodés par Open-DIS, 0 rejeté, 0 perdu ; période à 1,41 µs près ; position à 2,0 mm au plus | `dis_report.md`, CI `closed-loop` |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 
-`Tools/mutation_check.py` : 12 mutants sur 12 détectés (8 dans SimCore, 4 dans NavEst).
+`Tools/mutation_check.py` : 16 mutants sur 16 détectés (8 dans SimCore, 4 dans NavEst, 4 dans la sortie DIS). Le script vérifie d'abord que tous les tests passent sur le code non muté.
 
 Observations sans exigence (détails dans [`notes/navigation_realistic_sensors.md`](notes/navigation_realistic_sensors.md)) :
 - l'EKF2 annonce un écart type horizontal (`eph`) de 0,215 m alors que son erreur réelle vaut 0,38 à 1,03 m RMS : avec une erreur GNSS corrélée, son modèle de bruit blanc le rend trop confiant ;

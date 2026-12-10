@@ -92,3 +92,9 @@ En préparant la CI en boucle fermée : le script finissait par un `echo`, donc 
 
 Premier essai de compilation de PX4 avec `git clone --recursive --shallow-submodules` : échec, `src/drivers/gps/devices doesn't contain commit 0b96958`. Un sous-module cloné en profondeur 1 n'a que la pointe de sa branche, et PX4 épingle un autre commit. Le clone se fait maintenant sans sous-modules ; le build de PX4 initialise lui-même ceux dont la cible SITL a besoin.
 
+## 2026-12-10 — Sortie DIS : premier vol en échec sur la période
+
+Exigences SIM-DIS-001 et 002 commitées avant le code (SRS rév. F). Les tests unitaires ont passé au premier lancement ; quatre mutants (signe de θ, orientation rapportée au NED, ordre des octets, horodatage non décalé) montrent qu'ils savent échouer. Le premier vol a échoué sur SIM-DIS-002 : un intervalle de 49 ms au lieu de 50. L'hôte envoyait son premier PDU à t = 1 ms, puis se calait sur la grille des 50 ms. Corrigé dans l'hôte (premier PDU à 50 ms) ; la tolérance de 2 µs n'a pas bougé. Le critère de position sait aussi échouer : 2 cm ajoutés à X dans une copie des PDU donnent 20,1 mm et FAIL.
+
+`mutation_check.py` ne vérifiait pas que les tests passaient sur le code non muté : un test déjà en échec aurait « tué » tous les mutants de son module. Le script le vérifie maintenant avant de commencer.
+

@@ -22,6 +22,7 @@
 
 #include <common/mavlink.h>
 
+#include "interop/dis.hpp"
 #include "px4link/ig_protocol.hpp"
 #include "px4link/net.hpp"
 #include "px4link/px4_bridge.hpp"
@@ -59,6 +60,8 @@ struct Options {
     Vec3 wind;
     Vec3 turbulence;
     double home_lat = 43.5650, home_lon = 1.4800, home_alt = 150.0;
+    std::string dis_host;  // empty: no DIS output (SRS section 9)
+    uint16_t dis_port = 3000;
 };
 
 Vec3 parseVec(const std::string& s) {
@@ -92,13 +95,19 @@ Options parse(int argc, char** argv) {
         else if (a == "--wind") o.wind = parseVec(next());
         else if (a == "--turbulence") o.turbulence = parseVec(next());
         else if (a == "--home") { const Vec3 h = parseVec(next()); o.home_lat = h.x; o.home_lon = h.y; o.home_alt = h.z; }
+        else if (a == "--dis") {
+            const std::string v = next();
+            const auto colon = v.rfind(':');
+            o.dis_host = v.substr(0, colon);
+            if (colon != std::string::npos) o.dis_port = static_cast<uint16_t>(std::stoi(v.substr(colon + 1)));
+        }
         else if (a == "--gnss-off-at") o.events.emplace_back(std::stod(next()), "gnss_off");
         else if (a == "--gnss-on-at") o.events.emplace_back(std::stod(next()), "gnss_on");
         else if (a == "--help") {
             std::cout << "simcore_px4_headless --vehicle FILE [--seed N] [--speed X] [--duration S] [--noise K | --ideal]\n"
                          "  [--log FILE.csv] [--port 4560] [--ig HOST] [--ig-port 5600] [--yaw DEG]\n"
                          "  [--wind N,E,D] [--turbulence SX,SY,SZ] [--home LAT,LON,ALT]\n"
-                         "  [--gnss-off-at T] [--gnss-on-at T] [--no-nav]\n";
+                         "  [--gnss-off-at T] [--gnss-on-at T] [--no-nav] [--dis HOST:PORT]\n";
             std::exit(0);
         } else { std::cerr << "unknown option " << a << "\n"; std::exit(2); }
     }
@@ -164,6 +173,10 @@ int main(int argc, char** argv) {
     ig.open(opt.ig_host, opt.ig_port);
     UdpReceiver cmd;
     cmd.bind(opt.cmd_port);
+    // DIS Entity State PDUs of the truth, every 50 ms of simulated time (SIM-DIS-002).
+    UdpSender dis;
+    const bool dis_on = !opt.dis_host.empty() && dis.open(opt.dis_host, opt.dis_port);
+    if (!opt.dis_host.empty() && !dis_on) std::cerr << "[host] cannot open DIS output " << opt.dis_host << "\n";
     Ekf2Listener ekf2;
     ekf2.rx.bind(opt.px4_telemetry_port);
 
@@ -199,6 +212,8 @@ int main(int argc, char** argv) {
     const auto wall0 = std::chrono::steady_clock::now();
     uint64_t sim_offset_us = 0;  // time spent frozen does not count for pacing
     uint64_t last_ig_us = 0, last_log_us = 0;
+    constexpr uint64_t kDisPeriodUs = 50000;
+    uint64_t next_dis_us = kDisPeriodUs;  // on the 50 ms grid from the first PDU (t = 0 is never seen here)
 
     auto sendIg = [&](bool frozen_now) {
             ekf2.poll();
@@ -280,6 +295,14 @@ int main(int argc, char** argv) {
         }
         sim.advance();
         const uint64_t t = sim.timeUs();
+
+        if (dis_on && t >= next_dis_us) {
+            next_dis_us = t - t % kDisPeriodUs + kDisPeriodUs;
+            auto e = interop::dis::fromTruth(sim.truth(), cfg.home, sec(t));
+            e.marking = fixed_wing ? "PX4SIM-FW" : "PX4SIM-QUAD";
+            const auto pdu = interop::dis::encode(e);
+            dis.send(pdu.data(), pdu.size());
+        }
 
         if (t - last_ig_us >= 16000) {  // ~60 Hz
             last_ig_us = t;

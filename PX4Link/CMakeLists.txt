@@ -7,7 +7,7 @@ if(WIN32)
 endif()
 
 add_executable(simcore_px4_headless apps/simcore_px4_headless.cpp)
-target_link_libraries(simcore_px4_headless PRIVATE px4link px4sim_options)
+target_link_libraries(simcore_px4_headless PRIVATE px4link interop px4sim_options)
 if(TARGET navest)
   # Onboard estimator run next to PX4's EKF2 (NavEst, Docs/notes/onboard_estimator.md)
   target_link_libraries(simcore_px4_headless PRIVATE navest)

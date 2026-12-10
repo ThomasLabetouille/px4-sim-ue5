@@ -3,6 +3,7 @@
 #   Tools/run_flight_test.sh quad [speed]
 #   Tools/run_flight_test.sh plane [speed]
 # Exits non-zero when the flight or one of its criteria fails.
+# DIS_PORT=3000 also sends DIS Entity State PDUs to that local port and checks them (SIM-DIS-002).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VEH="${1:-quad}"
@@ -13,8 +14,14 @@ mkdir -p "$LOGS"
 if [ "$VEH" = quad ]; then CFG=iris.json; AIRFRAME=22001; else CFG=aerosonde.json; AIRFRAME=22050; fi
 
 pkill -f simcore_px4_headless 2>/dev/null; pkill -x px4 2>/dev/null; sleep 1
+DIS_ARGS=""
+if [ -n "${DIS_PORT:-}" ]; then
+    python3 "$ROOT/Tools/dis_check.py" record "$LOGS/dis.bin" --port "$DIS_PORT" > "$LOGS/dis_record.log" 2>&1 &
+    DIS_REC=$!
+    DIS_ARGS="--dis 127.0.0.1:$DIS_PORT"
+fi
 "$BUILD/PX4Link/simcore_px4_headless" --vehicle "$ROOT/Config/vehicles/$CFG" --speed "$SPEED" \
-    --log "$LOGS/truth.csv" ${HOST_ARGS:-} > "$LOGS/host.log" 2>&1 &
+    --log "$LOGS/truth.csv" ${HOST_ARGS:-} $DIS_ARGS > "$LOGS/host.log" 2>&1 &
 HOST=$!
 sleep 1
 PX4_SIM_SPEED_FACTOR="$SPEED" bash "$ROOT/Tools/run_px4_sitl.sh" "$AIRFRAME" > "$LOGS/px4.log" 2>&1 &
@@ -26,6 +33,10 @@ kill $HOST $PX4 2>/dev/null; sleep 1; kill -9 $HOST $PX4 2>/dev/null
 cp -r "$HOME/px4sim-rootfs/log" "$LOGS/px4_ulog" 2>/dev/null
 python3 "$ROOT/Tools/analyze_flight.py" "$LOGS"
 ANALYSIS=$?
+if [ -n "${DIS_PORT:-}" ]; then
+    kill "$DIS_REC" 2>/dev/null; wait "$DIS_REC" 2>/dev/null
+    python3 "$ROOT/Tools/dis_check.py" check "$LOGS" "$LOGS/dis.bin" || ANALYSIS=1
+fi
 echo "logs: $LOGS (test status $STATUS)"
 # Exit status (used by the CI): without a scenario, 0 only if the flight script completed and every
 # criterion of analyze_flight.py passed. With a scenario, the flight criteria do not apply (a failsafe
