@@ -2,6 +2,7 @@
 # Full closed-loop test: host + PX4 SITL + scripted flight, then analysis against SIM-PX4-00x.
 #   Tools/run_flight_test.sh quad [speed]
 #   Tools/run_flight_test.sh plane [speed]
+# Exits non-zero when the flight or one of its criteria fails.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VEH="${1:-quad}"
@@ -24,4 +25,10 @@ STATUS=$?
 kill $HOST $PX4 2>/dev/null; sleep 1; kill -9 $HOST $PX4 2>/dev/null
 cp -r "$HOME/px4sim-rootfs/log" "$LOGS/px4_ulog" 2>/dev/null
 python3 "$ROOT/Tools/analyze_flight.py" "$LOGS"
+ANALYSIS=$?
 echo "logs: $LOGS (test status $STATUS)"
+# Exit status (used by the CI): without a scenario, 0 only if the flight script completed and every
+# criterion of analyze_flight.py passed. With a scenario, the flight criteria do not apply (a failsafe
+# landing is expected): the status is the flight script's, and run_scenarios.sh judges the scenario.
+if [ -n "${SCENARIO:-}" ]; then exit "$STATUS"; fi
+[ "$STATUS" -eq 0 ] && [ "$ANALYSIS" -eq 0 ]

@@ -1,29 +1,146 @@
-# Closed-loop flights with PX4 SITL (SIM-PX4-00x). Manual for now: it builds PX4 v1.17.0 from source,
-# which takes a while. Not yet run on GitHub: validated locally with Tools/run_flight_test.sh.
+# Closed-loop flights with PX4 v1.17.0 SITL (SIM-PX4, SIM-SCN).
+# PX4 is built once and cached: only bin/ and etc/ of build/px4_sitl_default are kept, which is all
+# Tools/run_px4_sitl.sh needs. A cache miss costs a full PX4 build.
+# Each job fails when a criterion fails: run_flight_test.sh and run_scenarios.sh exit non-zero.
 name: closed-loop
 
 on:
   workflow_dispatch:
+    inputs:
+      speed:
+        description: "Speed factor of the lockstep (1 = real time)"
+        default: "2"
+  push:
+    branches: [main]
+    paths:
+      - "SimCore/**"
+      - "PX4Link/**"
+      - "NavEst/**"
+      - "Config/**"
+      - "Tools/**"
+      - "ThirdParty/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/closed_loop.yml"
+
+concurrency:
+  group: closed-loop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PX4_VERSION: v1.17.0
+  PX4_CACHE_KEY: px4-v1.17.0-sitl-default-ubuntu-24.04-v1
+  SPEED: ${{ inputs.speed || '2' }}
 
 jobs:
-  flight:
+  px4:
+    name: PX4 SITL (cached)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    steps:
+      - name: Look for the cached build
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/PX4-Autopilot/build/px4_sitl_default/bin
+            ~/PX4-Autopilot/build/px4_sitl_default/etc
+          key: ${{ env.PX4_CACHE_KEY }}
+          lookup-only: true
+      # No --recursive: PX4's build initialises the submodules the SITL target needs, at the commits it
+      # pins. --shallow-submodules does not work (the pinned commits are not the submodule tips).
+      - name: Clone PX4
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "$PX4_VERSION" https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+      - name: Build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          pip install --break-system-packages "empy>=3.3,<4" jinja2 jsonschema kconfiglib lark packaging \
+              pyros-genmsg pyyaml toml future numpy pyulog pymavlink nunavut psutil
+      - name: Build px4_sitl_default
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cd ~/PX4-Autopilot && make px4_sitl_default
+      - name: Save the build
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/PX4-Autopilot/build/px4_sitl_default/bin
+            ~/PX4-Autopilot/build/px4_sitl_default/etc
+          key: ${{ env.PX4_CACHE_KEY }}
+
+  # Without PX4, a flight and a scenario must both fail: shows that the jobs below can go red.
+  gate:
+    name: Gate fails without PX4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: PX4 v1.17.0
+      - name: Tools
         run: |
-          git clone --depth 1 --branch v1.17.0 --recursive https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
-          bash ~/PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx
-          cd ~/PX4-Autopilot && make px4_sitl_default
-      - name: Python tools
-        run: pip install --break-system-packages pymavlink
-      - name: Quad flight
-        run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad 2
-      - name: Plane flight
-        run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane 2
+          sudo apt-get update && sudo apt-get install -y ninja-build libeigen3-dev
+          pip install --break-system-packages pymavlink pyulog numpy
+      - name: Flight with no PX4 must fail
+        run: |
+          if PX4_DIR=/nonexistent bash Tools/run_flight_test.sh quad "$SPEED"; then
+            echo "run_flight_test.sh returned 0 without PX4"; exit 1
+          fi
+          echo "run_flight_test.sh failed as expected"
+      - name: Scenario with no PX4 must fail
+        run: |
+          if PX4_DIR=/nonexistent bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S01_quad_gnss_loss.json; then
+            echo "run_scenarios.sh returned 0 without PX4"; exit 1
+          fi
+          echo "run_scenarios.sh failed as expected"
+
+  flight:
+    name: ${{ matrix.name }}
+    needs: px4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Quad, ideal sensors (SIM-PX4-004, 005)
+            run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad "$SPEED"
+            gate_check: true
+          - name: Plane, ideal sensors (SIM-PX4-006)
+            run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane "$SPEED"
+          # S02 and S08 are known failures (Docs/notes/fault_scenarios.md) and are left out.
+          - name: Quad fault scenarios S01, S04
+            run: bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S01_quad_gnss_loss.json Config/scenarios/S04_quad_motor_failure.json
+          - name: Plane fault scenarios S03, S05, S06
+            run: bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S03_plane_gnss_jump.json Config/scenarios/S05_plane_engine_failure.json Config/scenarios/S06_plane_pitot_blocked.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: PX4 from the cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/PX4-Autopilot/build/px4_sitl_default/bin
+            ~/PX4-Autopilot/build/px4_sitl_default/etc
+          key: ${{ env.PX4_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build libeigen3-dev
+          pip install --break-system-packages pymavlink pyulog numpy
+      - name: Fly
+        run: ${{ matrix.run }}
+      - name: An altered copy of the flight must fail
+        if: matrix.gate_check
+        run: python3 Tools/check_flight_gate.py "$(ls -td logs/quad-*/ | head -1)"
+      - name: Reports
+        if: always()
+        run: |
+          shopt -s nullglob
+          if compgen -G "logs/scenarios-*" > /dev/null; then files=(logs/scenarios-*/summary.md logs/*/scenario_report.md)
+          else files=(logs/*/report.md); fi
+          for f in "${files[@]}"; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: flight-logs
+          name: logs-${{ strategy.job-index }}
           path: logs/
+          retention-days: 14
