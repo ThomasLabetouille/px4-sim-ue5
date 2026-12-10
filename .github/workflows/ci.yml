@@ -21,6 +21,8 @@ jobs:
         run: ./build/NavEst/navest_tests
       - name: Onboard estimator, no heap allocation (SIM-NAV-002)
         run: ./build/NavEst/navest_alloc_test
+      - name: DIS Entity State PDU (SIM-DIS-001)
+        run: ./build/Interop/interop_tests
       - name: QTG runner smoke test (the QTG itself needs the flight logs)
         run: python3 Validation/tests/check_smoke.py ./build/Validation/simcore_qtg Validation/tests/smoke_tasks.json /tmp/smoke.json
       - name: Mutation check (every mutant must be killed)

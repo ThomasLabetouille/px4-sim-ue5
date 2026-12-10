@@ -16,6 +16,7 @@ on:
       - "SimCore/**"
       - "PX4Link/**"
       - "NavEst/**"
+      - "Interop/**"
       - "Config/**"
       - "Tools/**"
       - "ThirdParty/**"
@@ -102,14 +103,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Quad, ideal sensors (SIM-PX4-004, 005)
-            run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad "$SPEED"
+          - name: Quad, ideal sensors, DIS output (SIM-PX4-004, 005, SIM-DIS-002)
+            run: DIS_PORT=3000 HOST_ARGS=--ideal bash Tools/run_flight_test.sh quad "$SPEED"
             gate_check: true
           - name: Plane, ideal sensors (SIM-PX4-006)
             run: HOST_ARGS=--ideal bash Tools/run_flight_test.sh plane "$SPEED"
-          # S02 and S08 are known failures (Docs/notes/fault_scenarios.md) and are left out.
-          - name: Quad fault scenarios S01, S04
-            run: bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S01_quad_gnss_loss.json Config/scenarios/S04_quad_motor_failure.json
+          # S02 is a known failure (Docs/notes/fault_scenarios.md) and is left out. S08 also flies its twin.
+          - name: Quad fault scenarios S01, S04, S08
+            run: bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S01_quad_gnss_loss.json Config/scenarios/S04_quad_motor_failure.json Config/scenarios/S08_quad_mag_disturbance.json
           - name: Plane fault scenarios S03, S05, S06
             run: bash Tools/run_scenarios.sh "$SPEED" Config/scenarios/S03_plane_gnss_jump.json Config/scenarios/S05_plane_engine_failure.json Config/scenarios/S06_plane_pitot_blocked.json
     steps:
@@ -125,7 +126,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update && sudo apt-get install -y ninja-build libeigen3-dev
-          pip install --break-system-packages pymavlink pyulog numpy
+          pip install --break-system-packages pymavlink pyulog numpy opendis
       - name: Fly
         run: ${{ matrix.run }}
       - name: An altered copy of the flight must fail
@@ -136,7 +137,7 @@ jobs:
         run: |
           shopt -s nullglob
           if compgen -G "logs/scenarios-*" > /dev/null; then files=(logs/scenarios-*/summary.md logs/*/scenario_report.md)
-          else files=(logs/*/report.md); fi
+          else files=(logs/*/report.md logs/*/dis_report.md); fi
           for f in "${files[@]}"; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; done
       - uses: actions/upload-artifact@v4
         if: always()
