@@ -2,7 +2,7 @@
 
 Exigences de [`SRS.md`](SRS.md) rév. E. Tests unitaires : `simcore_tests` (31 cas), `navest_tests` (3 cas), `navest_alloc_test`, `interop_tests` (4 cas). Vols : `Tools/monte_carlo.sh`, PX4 v1.17.0, airframes `22001` et `22050`, tous à ×2 ; graine 1 en capteurs `--ideal`, graines 2 à 6 (quad) et 2 à 3 (avion) en capteurs réalistes. Rapports : `logs/montecarlo-*/summary.md`, recopiés dans [`notes/`](notes/).
 
-CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, vol quad et vol avion en capteurs `--ideal`, scénarios S01, S03, S04, S05 et S06, à ×2. Premier passage le 10 décembre 2026 (run 48544872448, commit `d249a8d`) : les 6 jobs verts, de 2,2 à 5,9 min ; PX4 compilé en 2,6 min, puis pris dans le cache.
+CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml)) : à chaque push qui touche au code, vol quad (avec sortie DIS vérifiée) et vol avion en capteurs `--ideal`, scénarios S01, S03, S04, S05, S06 et S08 (avec son vol jumeau), à ×2. Premier passage le 10 décembre 2026 (run 48544872448, commit `d249a8d`) : les 6 jobs verts, de 2,2 à 5,9 min ; PX4 compilé en 2,6 min, puis pris dans le cache.
 
 | Exigence | Verdict | Mesuré | Preuve |
 | --- | --- | --- | --- |
@@ -51,9 +51,9 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | QTG-04 | PASS, test non valide | 75 % de variance de p expliquée ; les deux mutants passent aussi | [mutants](qtg/mutants.md) |
 | SIM-FLT-001 | PASS | mesures identiques au bit près hors panne, décalées exactement de la panne pendant | `test_sensors_simulator.cpp` |
 | SIM-FLT-002 | PASS | lecture du Pitot figée puis rendue ; moteur en panne à zéro sous plein gaz | idem |
-| SIM-SCN-001 à 008 | 7 PASS, 1 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 (rév. H) contre son vol jumeau : 0,16 m d'écart d'altitude, 2,01 m d'écart horizontal | [note](notes/fault_scenarios.md) ; S01, S03 à S06 en CI |
+| SIM-SCN-001 à 008 | 7 PASS, 1 FAIL | S02 : PX4 ne signale pas la perte du GNSS sur l'avion ; S08 (rév. H) contre son vol jumeau : 0,16 m d'écart d'altitude, 2,01 m d'écart horizontal | [note](notes/fault_scenarios.md) ; S01, S03 à S06 et S08 en CI |
 | SIM-DIS-001 | PASS | 144 octets ; sur 2000 états tirés au hasard : position à 4,7e-9 m, vitesse à 1,8e-6 m/s, axes du corps à 2,0e-7 rad ; les deux cas calculés à la main à 1e-6 rad | `test_dis.cpp` |
-| SIM-DIS-002 | PASS | quad `--ideal` ×2 : 2646 PDU décodés par Open-DIS, 0 rejeté, 0 perdu ; période à 1,41 µs près ; position à 2,0 mm au plus | `dis_report.md`, CI `closed-loop` |
+| SIM-DIS-002 | PASS | quad `--ideal` ×2 : 2646 PDU décodés par Open-DIS, 0 rejeté, 0 perdu ; période à 1,41 µs près ; position à 2,0 mm au plus ; en CI (run 48570809258) : 2663 PDU, 1,41 µs, 0,225 mm | `dis_report.md`, CI `closed-loop` |
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 
