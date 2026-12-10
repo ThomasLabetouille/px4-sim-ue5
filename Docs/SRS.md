@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision G, 10 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision H, 10 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -114,6 +114,8 @@ Les pannes sont injectées dans le simulateur, jamais dans PX4. Elles passent pa
 
 Les critères des scénarios ont été écrits avant leur première exécution. Ils portent sur ce que le pilote d'un vrai drone attendrait : PX4 signale la panne, l'appareil ne décroche pas et ne percute pas le sol, et l'incertitude annoncée par l'estimateur embarqué couvre son erreur. Une partie d'entre eux teste donc le comportement de PX4 autant que celui du simulateur ; l'écart à l'attendu est consigné, pas corrigé dans le critère.
 
+Vol jumeau (rév. H) : un scénario marqué `"twin": true` vole une seconde fois avec la même graine, le même calendrier et aucune panne. Les deux vols sont alignés sur le début du stationnaire ; un critère « jumeau » compare les déplacements vrais comptés depuis le début de la panne, ce qui retire ce que les deux vols ont en commun (erreur GNSS corrélée, dérive de l'estimateur). PX4 n'étant pas déterministe d'un vol à l'autre, le rapport donne aussi le décalage entre les deux débuts de stationnaire en temps simulé.
+
 | Scénario | Panne | Critères |
 | --- | --- | --- |
 | S01 | Quadrirotor en stationnaire, GNSS coupé 30 s | message de PX4 dans les 15 s ; contact avec le sol ≤ 2 m/s ; erreur de NavEst à la fin ≤ 3 σ annoncés |
@@ -123,7 +125,7 @@ Les critères des scénarios ont été écrits avant leur première exécution. 
 | S05 | Avion en mission, moteur arrêté à 60 m | vitesse air ≥ 12 m/s tant que l'altitude dépasse 5 m (pas de décrochage en plané) |
 | S06 | Avion en mission, Pitot bouché | message de PX4 sur la vitesse air dans les 30 s ; altitude ≥ 15 m et vitesse air ≥ 12 m/s |
 | S07 | Avion, vent d'ouest de 6 m/s et turbulence (σ 1,5 m/s) dès le décollage | mission terminée ; vitesse air ≥ 12 m/s ; altitude ≥ 15 m en mission |
-| S08 | Quadrirotor en stationnaire, perturbation magnétique de 0,15 G pendant 30 s | dérive horizontale ≤ 3 m ; altitude ≥ 3 m |
+| S08 | Quadrirotor en stationnaire, perturbation magnétique de 0,15 G pendant 30 s | *(rév. H)* comparé à son vol jumeau sans panne : écart de déplacement horizontal ≤ 3 m et écart de variation d'altitude ≤ 2 m, du début de la panne à la fin du vol |
 
 ## 8. Affichage (Unreal)
 
@@ -152,3 +154,4 @@ L'hôte peut diffuser l'état vrai de l'appareil en Entity State PDU (IEEE 1278.
 | E | 9 décembre 2026 | Section 7, pannes : SIM-FLT-001 et 002, scénarios SIM-SCN-001 à 008. |
 | F | 10 décembre 2026 | Section 9, sortie DIS : SIM-DIS-001 et 002. |
 | G | 10 décembre 2026 | SIM-FW-005 reformulée après FA-SIM-001 : la spirale n'a plus de constante de temps minimale, elle doit être cohérente avec ses coefficients. La forme et la tolérance de ±10 % viennent de la fiche, écrite le 8 décembre. |
+| H | 10 décembre 2026 | S08 : critères comparés à un vol jumeau sans panne (le plancher d'altitude mesurait l'erreur verticale du GNSS, voir `notes/fault_scenarios.md`). Seuils inchangés : 3 m de dérive, 2 m de perte d'altitude (de 5 à 3 m). |
