@@ -19,7 +19,7 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | SIM-FW-002 | PASS | 11,02 contre 11,12 rad/s (0,9 %) | idem |
 | SIM-FW-003 | PASS | 0,499 contre 0,555 rad/s (10,1 %) | idem |
 | SIM-FW-004 | PASS | −22,44 contre −22,63 s⁻¹ (0,8 %) | idem |
-| SIM-FW-005 | FAIL connu | spirale instable, τ = 11,2 s | [FA-SIM-001](anomalies/FA-SIM-001.md) |
+| SIM-FW-005 | PASS (rév. G) | spirale instable comme le prévoit le critère ; 0,0892 s⁻¹ contre 0,0819 s⁻¹ pour l'approximation (8,9 %) | `test_flight_analysis.cpp`, [FA-SIM-001](anomalies/FA-SIM-001.md) close |
 | SIM-FW-006 | PASS | écart < 4e-11 entre deux pas de différences finies | idem |
 | SIM-SENS-001 | PASS | 2500 / 500 / 500 / 500 / 99 échantillons en 10 s | `test_sensors_simulator.cpp` |
 | SIM-SENS-002 | PASS | (0, 0, −g) à 1e-3 près | idem |
@@ -57,7 +57,7 @@ CI en boucle fermée ([`closed_loop.yml`](../.github/workflows/closed_loop.yml))
 | SIM-IG-001 | PASS (I) | le plugin ne contient aucune physique | revue de `DroneSimIG` |
 | SIM-IG-002 | PASS (A) | la trajectoire est calculée par le host | ADR-0002 |
 
-`Tools/mutation_check.py` : 16 mutants sur 16 détectés (8 dans SimCore, 4 dans NavEst, 4 dans la sortie DIS). Le script vérifie d'abord que tous les tests passent sur le code non muté.
+`Tools/mutation_check.py` : 17 mutants sur 17 détectés (9 dans SimCore, 4 dans NavEst, 4 dans la sortie DIS). Le script vérifie d'abord que tous les tests passent sur le code non muté.
 
 Observations sans exigence (détails dans [`notes/navigation_realistic_sensors.md`](notes/navigation_realistic_sensors.md)) :
 - l'EKF2 annonce un écart type horizontal (`eph`) de 0,215 m alors que son erreur réelle vaut 0,38 à 1,03 m RMS : avec une erreur GNSS corrélée, son modèle de bruit blanc le rend trop confiant ;

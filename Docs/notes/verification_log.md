@@ -98,3 +98,6 @@ Exigences SIM-DIS-001 et 002 commitées avant le code (SRS rév. F). Les tests u
 
 `mutation_check.py` ne vérifiait pas que les tests passaient sur le code non muté : un test déjà en échec aurait « tué » tous les mutants de son module. Le script le vérifie maintenant avant de commencer.
 
+## 2026-12-10 — SIM-FW-005 reformulée (FA-SIM-001 close)
+
+Décision de Thomas : reformuler. Le nouveau test compare la valeur propre spirale à l'approximation d'Etkin et Reid sur les mêmes coefficients, à ±10 % (tolérance de la fiche du 8 décembre). J'ai fait le calcul à la main en écrivant la révision G, avant le test : environ 0,082 s⁻¹ contre 0,0892, donc 8 à 9 % d'écart. La marge est mince ; je l'ai gardée telle qu'écrite dans la fiche plutôt que de l'élargir. Mutant ajouté : moment de roulis dû au lacet divisé par deux, la spirale devient stable (−0,022 s⁻¹) et le test échoue.

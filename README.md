@@ -112,11 +112,11 @@ La séparation host / IG est décrite dans [`Docs/adr/0002-host-ig-separation.md
 
 Les exigences sont dans [`Docs/SRS.md`](Docs/SRS.md), avec leurs tolérances fixées avant les calculs (l'historique Git le montre). Chaque vol scripté produit un `report.md` qui les reprend une par une.
 
-`Tools/mutation_check.py` introduit 16 bugs volontaires dans SimCore, NavEst et la sortie DIS (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS, biais GNSS absent du modèle de mesure, horizon retardé supprimé, orientation DIS rapportée au NED au lieu de l'ECEF…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
+`Tools/mutation_check.py` introduit 17 bugs volontaires dans SimCore, NavEst et la sortie DIS (signe du terme gyroscopique, poids de RK4, sens de la gouverne de profondeur, latence GNSS, biais GNSS absent du modèle de mesure, horizon retardé supprimé, orientation DIS rapportée au NED au lieu de l'ECEF…) et vérifie que les tests les attrapent tous. Le premier passage en a laissé filer un : une rotation ECEF → NED à l'axe « bas » inversé, invisible pour des tests aller-retour. Le test qui manquait a été ajouté.
 
 Ce que les contrôles ont trouvé est consigné dans [`Docs/notes/verification_log.md`](Docs/notes/verification_log.md) et dans les fiches d'anomalie :
 
-- [FA-SIM-001](Docs/anomalies/FA-SIM-001.md), ouverte : le jeu de coefficients de l'Aerosonde donne une spirale instable de constante de temps 11 s. C'est une propriété des données, le critère Clβ·Cnr − Cnβ·Clr est négatif.
+- [FA-SIM-001](Docs/anomalies/FA-SIM-001.md), close : le jeu de coefficients de l'Aerosonde donne une spirale instable de constante de temps 11 s. C'est une propriété des données, le critère Clβ·Cnr − Cnβ·Clr est négatif. L'exigence demande maintenant que la spirale du modèle tombe à 10 % de l'approximation calculée sur ces coefficients (8,9 % mesurés).
 - [FA-SIM-002](Docs/anomalies/FA-SIM-002.md), ouverte : dans PX4 v1.17.0, la référence d'altitude du TECS s'initialise avant que l'EKF ait son origine globale. Un avion qui décolle dans la première minute pique au début de sa mission. Analyse faite sur le ULog de PX4 ; le test attend 60 s au sol en contournement.
 - [FA-SIM-003](Docs/anomalies/FA-SIM-003.md), close : un avertissement de PX4 au démarrage, qu'il levait lui-même ensuite, faisait échouer SIM-PX4-003 un vol sur deux. L'exigence porte maintenant sur l'état au moment de l'armement (révision B de la SRS).
 - [FA-SIM-004](Docs/anomalies/FA-SIM-004.md), close : latence GNSS non déclarée à l'EKF2, voir plus haut.

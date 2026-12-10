@@ -32,7 +32,9 @@ Pièges déjà rencontrés :
 
 À écrire : Newton sur 6 équations (α, β, δe, δt, δa, δr), jacobienne par différences finies centrées, valeurs propres (Hessenberg + QR de Francis), identification des modes.
 
-À savoir expliquer : pourquoi il faut un aileron au trim (couple de l'hélice) ; les approximations de l'oscillation d'incidence, de Lanchester et du roulis pur ; le critère de stabilité spirale (FA-SIM-001).
+À savoir expliquer : pourquoi il faut un aileron au trim (couple de l'hélice) ; les approximations de l'oscillation d'incidence, de Lanchester et du roulis pur ; le critère de stabilité spirale et l'approximation de la valeur propre spirale d'Etkin et Reid (FA-SIM-001, SIM-FW-005 rév. G).
+
+Piège déjà rencontré : une exigence écrite avant de connaître les coefficients (« τ > 20 s ») que le jeu de référence ne peut pas tenir. Une exigence sur un modèle tiré de la littérature porte sur sa cohérence avec ses données, pas sur une qualité de vol souhaitée.
 
 Règle de méthode : écrire les tolérances dans la SRS et les commiter **avant** de lancer le calcul.
 

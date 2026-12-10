@@ -26,6 +26,8 @@ MUTANTS = [
      "elevator sign PX4 -> book convention"),
     ("SimCore/src/fixed_wing.cpp", "a_.C_m_q * cq * q", "a_.C_m_q * cq * 0.0",
      "pitch damping"),
+    ("SimCore/src/fixed_wing.cpp", "a_.C_ell_r * bp * r", "a_.C_ell_r * bp * r * 0.5",
+     "roll due to yaw rate halved (spiral, SIM-FW-005)"),
     ("SimCore/src/simulator.cpp", "sc.imu.gyro_noise_density / std::sqrt(dt)", "sc.imu.gyro_noise_density * std::sqrt(dt)",
      "noise density to per-sample sigma"),
     ("SimCore/src/simulator.cpp", "gnss_queue_.front().time_us + latency_us <= t_us_", "gnss_queue_.front().time_us <= t_us_",
