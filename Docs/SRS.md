@@ -1,6 +1,6 @@
 # SIM-SRS-001 — Spécification du simulateur PX4 Sim UE5
 
-Révision F, 10 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
+Révision G, 10 décembre 2026 (historique en fin de document). Les tolérances de ce document sont fixées **avant** les calculs qui les vérifient ; l'historique Git en fait foi. Une tolérance modifiée après coup passe par une nouvelle révision et une fiche d'anomalie qui explique pourquoi.
 
 Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vérifie. Méthodes : **T** test automatique, **A** analyse, **I** inspection.
 
@@ -26,7 +26,7 @@ Chaque exigence porte un identifiant, une valeur chiffrée et le test qui la vé
 | SIM-FW-002 | QTG-05a — Oscillation d'incidence : pulsation propre du modèle linéarisé à ±10 % de l'approximation littérale à vitesse constante (Zα, Mα, Mq) calculée depuis les coefficients. | T | `test_flight_analysis.cpp` |
 | SIM-FW-003 | QTG-05b — Phugoïde : pulsation propre à ±20 % de l'approximation de Lanchester √2·g/Va. | T | `test_flight_analysis.cpp` |
 | SIM-FW-004 | QTG-05c — Roulis pur : valeur propre de roulis à ±10 % de l'approximation Lp. | T | `test_flight_analysis.cpp` |
-| SIM-FW-005 | Tous les modes sont stables, sauf la spirale, dont la constante de temps doit dépasser 20 s si elle est instable. | T | `test_flight_analysis.cpp` |
+| SIM-FW-005 | *(rév. G, [FA-SIM-001](anomalies/FA-SIM-001.md))* Tous les modes sont stables, sauf la spirale. La valeur propre de la spirale est à ±10 % de l'approximation λ ≈ −(g/V)·(Lβ·Nr − Lr·Nβ)/(Lβ·Np − Lp·Nβ) (Etkin et Reid), calculée sur les coefficients du modèle, et son signe est celui du critère Clβ·Cnr − Cnβ·Clr. | T | `test_flight_analysis.cpp` |
 | SIM-FW-006 | Les valeurs propres ne changent pas de plus de 1e-4 (relatif) quand le pas de différences finies varie d'un facteur 10. | T | `test_flight_analysis.cpp` |
 
 Remarque : QTG-05 est une **vérification** (le modèle est cohérent avec la théorie qu'il implémente), pas une **validation** (il ressemble à un vrai avion). La validation contre des vols réels est l'objet de QTG-01 à QTG-04 (phase 6).
@@ -151,3 +151,4 @@ L'hôte peut diffuser l'état vrai de l'appareil en Entity State PDU (IEEE 1278.
 | D | 9 décembre 2026 | Section 6, mini-QTG (QTG-01 à 04) : référence, méthode, règles d'extraction et tolérances, écrites avant la comparaison au vol de validation. |
 | E | 9 décembre 2026 | Section 7, pannes : SIM-FLT-001 et 002, scénarios SIM-SCN-001 à 008. |
 | F | 10 décembre 2026 | Section 9, sortie DIS : SIM-DIS-001 et 002. |
+| G | 10 décembre 2026 | SIM-FW-005 reformulée après FA-SIM-001 : la spirale n'a plus de constante de temps minimale, elle doit être cohérente avec ses coefficients. La forme et la tolérance de ±10 % viennent de la fiche, écrite le 8 décembre. |
